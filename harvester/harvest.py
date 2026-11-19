@@ -5,6 +5,7 @@ import re
 import sys
 import threading
 import time
+import weakref
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -70,6 +71,11 @@ from harvester.exceptions import (
 from harvester.lib.harvest_reporter import HarvestReporter
 from harvester.lib.load_manager import LoadManager
 from harvester.lib.task_handler import create_task_handler
+from harvester.utils.catalog_stream import (
+    download_json_to_file,
+    index_catalog,
+    iter_materialized,
+)
 from harvester.utils.env_utils import with_environment_prefix
 from harvester.utils.general_utils import (
     DT_PLACEHOLDER,
@@ -163,6 +169,13 @@ VALIDATOR_SCHEMA_NAMES = {
 harvest_worker_sync_count = int(os.getenv("HARVEST_WORKER_SYNC_COUNT", 1))
 
 
+def _remove_file(path: str) -> None:
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
 @dataclass
 class HarvestSource:
     """Class for Harvest Sources"""
@@ -201,6 +214,11 @@ class HarvestSource:
     internal_records: dict = field(default_factory=lambda: {}, repr=False)
 
     deletions: set = field(default_factory=lambda: set(), repr=False)
+    # Set for DCAT-US document sources: external_records then hold stubs
+    # (see harvester/utils/catalog_stream.py) backed by this downloaded file.
+    _catalog_path: str | None = field(default=None, init=False, repr=False)
+    _catalog_encoding: str | None = field(default=None, init=False, repr=False)
+    _catalog_cleanup: object = field(default=None, init=False, repr=False)
     _opensearch: object = field(default=None, init=False, repr=False)
     _opensearch_initialized: bool = field(default=False, init=False, repr=False)
     _pending_count: int = field(default=0, init=False, repr=False)
@@ -511,7 +529,7 @@ class HarvestSource:
         converts the list of db records into Record instances and stores them
         in self.internal_records
 
-        records: list of internal db harvest record dicts
+        records: iterable of internal db harvest record dicts
         """
         for record in records:
             record_type = record["record_type"]
@@ -759,9 +777,8 @@ class HarvestSource:
         Dataset records before any non-dataset (DataService, CatalogRecord,
         ...) records.
         """
-        while len(self.external_records) > 0:
+        for record in self._drain_external_records(self.external_records):
             try:
-                record = self.external_records.pop(0)
                 parent_identifier = None
                 if self.source_type == "waf":
                     record["content"] = download_file(record["identifier"], ".xml")
@@ -797,8 +814,6 @@ class HarvestSource:
                     dataset_hash,
                     _parent_identifier=parent_identifier,
                 )
-
-                del record
             except Exception as e:
                 self.update_job_record_count_by_action("errored")
 
@@ -814,9 +829,8 @@ class HarvestSource:
         for record_type, config in DCATUS3_NON_DATASET_RECORD_TYPES.items():
             records = self.external_records_by_type.get(record_type, [])
             identifier_field = config["identifier_field"]
-            while len(records) > 0:
+            for record in self._drain_external_records(records):
                 try:
-                    record = records.pop(0)
                     resolved_identifier = record.pop(RESOLVED_IDENTIFIER_KEY, None)
                     serialized = json.dumps(sort_dataset(record))
                     record_hash = dataset_to_hash(serialized)
@@ -831,8 +845,6 @@ class HarvestSource:
                         record_hash,
                         _record_type=record_type,
                     )
-
-                    del record
                 except Exception as e:
                     self.update_job_record_count_by_action("errored")
 
@@ -845,6 +857,35 @@ class HarvestSource:
                         self.job_id,
                         None,  # there is no record id to associate
                     )
+
+    def _drain_external_records(self, records: list):
+        """yield each record in [records], emptying the list as it goes. stubs
+        backed by a downloaded catalog are rebuilt into full records from the
+        file, in document order."""
+        if self._catalog_path is not None:
+            yield from iter_materialized(
+                self._catalog_path,
+                self._catalog_encoding,
+                self.schema_type == "dcatus3.0",
+                records,
+            )
+            return
+        records.reverse()
+        while records:
+            yield records.pop()
+
+    def _index_downloaded_catalog(self) -> dict:
+        """download the catalog to a temp file and return it with each
+        harvested object replaced by a stub."""
+        path, encoding = download_json_to_file(self.url)
+        self._catalog_path = path
+        self._catalog_encoding = encoding
+        self._catalog_cleanup = weakref.finalize(self, _remove_file, path)
+        return index_catalog(path, encoding, self.schema_type == "dcatus3.0")
+
+    def remove_downloaded_catalog(self) -> None:
+        if self._catalog_cleanup is not None:
+            self._catalog_cleanup()
 
     def acquire_minimum_external_data(self) -> list:
         """
@@ -859,7 +900,7 @@ class HarvestSource:
         try:
             if self.source_type == "document":
                 if self.schema_type.startswith("dcatus"):
-                    catalog = download_file(self.url, ".json")
+                    catalog = self._index_downloaded_catalog()
 
                     if self.schema_type == "dcatus3.0":
                         (
@@ -920,7 +961,7 @@ class HarvestSource:
         """
         logger.info("retrieving and preparing internal records.")
         try:
-            records = self.db_interface.get_latest_harvest_records_by_source(self.id)
+            records = self.db_interface.iter_latest_harvest_records_by_source(self.id)
             self.store_records_as_internal(records)
         except Exception as e:
             # ruff: noqa: E501
@@ -978,6 +1019,7 @@ class HarvestSource:
             except Exception as e:
                 logger.exception("Failed to write final job counts: %s", e)
             self.finish_opensearch_writes()
+            self.remove_downloaded_catalog()
 
     def harvest_records(self, records) -> None:
         """Run harvest() on each record, on HARVEST_RECORD_WORKERS threads.
