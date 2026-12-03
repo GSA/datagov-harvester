@@ -311,6 +311,13 @@ def generate_dynamic_fixtures() -> Dict[str, Any]:
                 "records_validated": 25 + (i * 4),
             }
         )
+        base_fixtures["job_error"].append(
+            {
+                "harvest_job_id": job_id,
+                "message": "error reading records from harvest database",
+                "type": "ExtractInternalException",
+            }
+        )
 
     # Convert templates to actual job records
     for template in job_templates:
