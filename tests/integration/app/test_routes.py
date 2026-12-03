@@ -1981,3 +1981,23 @@ class TestMetricsPagination:
 
         assert response.status_code == 200
         assert "paginated__harvest-errors" not in response.data.decode()
+
+    def test_metrics_history_restore_request_renders_full_page(
+        self, client, paginated_metrics
+    ):
+        response = client.get(
+            "/metrics/?jobs_page=2",
+            headers={"HX-Request": "true", "HX-History-Restore-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert b"Metrics Dashboard" in response.data
+        assert b"Recently completed harvest jobs" in response.data
+
+    def test_metrics_htmx_request_without_target_renders_full_page(
+        self, client, paginated_metrics
+    ):
+        response = client.get("/metrics/?jobs_page=2", headers={"HX-Request": "true"})
+
+        assert response.status_code == 200
+        assert b"Metrics Dashboard" in response.data
