@@ -1,6 +1,8 @@
 import logging
 from unittest.mock import patch
 
+import pytest
+
 from harvester.harvest import harvest_job_starter
 from harvester.lib.cf_handler import CFHandler
 
@@ -44,14 +46,22 @@ class TestCFTasking:
 
     def test_job_ids_from_tasks(self, CFClientMock):
         CFUtil = CFHandler("url", "user", "password")
+        job_id = "3f1c2e4a-9b7d-4c1e-8a2b-5d6e7f8a9b0c"
         job_ids = CFUtil.job_ids_from_tasks(
             [
-                {"name": "harvest-job-this_id-harvest"},
+                {"name": f"harvest-job-{job_id}-harvest"},
                 {"name": "not-our-format-of-name-so-no-id"},
             ]
         )
-        assert len(job_ids) == 1
-        assert job_ids[0] == "this_id"
+        assert job_ids == [job_id]
+
+    @pytest.mark.parametrize("job_type", ["force_harvest", "force-harvest"])
+    def test_job_ids_from_tasks_with_any_job_type(self, CFClientMock, job_type):
+        """The job id is the UUID, also when the job type has a hyphen."""
+        CFUtil = CFHandler("url", "user", "password")
+        job_id = "3f1c2e4a-9b7d-4c1e-8a2b-5d6e7f8a9b0c"
+        task = {"name": f"harvest-job-{job_id}-{job_type}"}
+        assert CFUtil.job_ids_from_tasks([task]) == [job_id]
 
     def test_cancel_task(self, CFClientMock, dhl_cf_task_data):
         CFUtil = CFHandler("url", "user", "password")
