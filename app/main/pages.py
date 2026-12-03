@@ -211,77 +211,77 @@ def view_metrics():
     ):
         pagination_errors.current = pagination_errors.page_count
 
-    if htmx:
-        htmx_target = request.headers.get("HX-Target", "")
+    is_partial_request = htmx and not htmx.history_restore_request
+    htmx_target = request.headers.get("HX-Target", "") if is_partial_request else ""
 
-        if "paginated__harvest-jobs" in htmx_target:
-            jobs_html = _render_paginated_jobs(
-                time_filter, pagination_jobs, start_time, current_time
+    if "paginated__harvest-jobs" in htmx_target:
+        jobs_html = _render_paginated_jobs(
+            time_filter, pagination_jobs, start_time, current_time
+        )
+        if count_errors:
+            jobs_html += _render_paginated_errors(
+                time_filter, pagination_errors, start_time, current_time, oob=True
             )
-            if count_errors:
-                jobs_html += _render_paginated_errors(
-                    time_filter, pagination_errors, start_time, current_time, oob=True
-                )
-            return jobs_html
-        elif "paginated__harvest-errors" in htmx_target:
-            errors_html = _render_paginated_errors(
-                time_filter, pagination_errors, start_time, current_time
+        return jobs_html
+    elif "paginated__harvest-errors" in htmx_target:
+        errors_html = _render_paginated_errors(
+            time_filter, pagination_errors, start_time, current_time
+        )
+        if count_jobs:
+            errors_html += _render_paginated_jobs(
+                time_filter, pagination_jobs, start_time, current_time, oob=True
             )
-            if count_jobs:
-                errors_html += _render_paginated_jobs(
-                    time_filter, pagination_jobs, start_time, current_time, oob=True
-                )
-            return errors_html
-    else:
-        jobs = deps.db.pget_harvest_jobs(
-            facets=time_filter + ",status eq complete",
-            page=pagination_jobs.db_current,
-            per_page=pagination_jobs.per_page,
-            order_by="desc",
-        )
-        errors_time_filter = (
-            f"date_created ge {start_time.isoformat()},date_created le {current_time}"
-        )
-        failures = deps.db.pget_harvest_job_errors(
-            facets=errors_time_filter,
-            page=pagination_errors.db_current,
-            per_page=pagination_errors.per_page,
-            order_by="desc",
-        )
-        current_jobs = deps.db.pget_harvest_jobs(
-            facets="status eq in_progress",
-            order_by="desc",
-        )
+        return errors_html
 
-        for job in current_jobs:
-            job.percent_complete = process_job_complete_percentage(job.to_dict())
+    jobs = deps.db.pget_harvest_jobs(
+        facets=time_filter + ",status eq complete",
+        page=pagination_jobs.db_current,
+        per_page=pagination_jobs.per_page,
+        order_by="desc",
+    )
+    errors_time_filter = (
+        f"date_created ge {start_time.isoformat()},date_created le {current_time}"
+    )
+    failures = deps.db.pget_harvest_job_errors(
+        facets=errors_time_filter,
+        page=pagination_errors.db_current,
+        per_page=pagination_errors.per_page,
+        order_by="desc",
+    )
+    current_jobs = deps.db.pget_harvest_jobs(
+        facets="status eq in_progress",
+        order_by="desc",
+    )
 
-        data = {
-            "current_jobs": current_jobs,
-            "jobs": jobs,
-            "new_jobs_in_past": deps.db.get_new_harvest_jobs_in_past(),
-            "failures": failures,
-            "current_time": current_time,
-            "window_start": start_time,
-        }
-        logger.info(
-            "Rendered metrics page current_jobs=%s completed_jobs_total=%s "
-            "completed_jobs_returned=%s failure_total=%s failure_returned=%s "
-            "window_start=%s window_end=%s",
-            len(current_jobs),
-            count_jobs,
-            len(jobs),
-            count_errors,
-            len(failures),
-            start_time.isoformat(),
-            current_time.isoformat(),
-        )
-        return render_template(
-            "metrics_dashboard.html",
-            pagination_jobs=pagination_jobs.to_dict(),
-            pagination_errors=pagination_errors.to_dict(),
-            data=data,
-        )
+    for job in current_jobs:
+        job.percent_complete = process_job_complete_percentage(job.to_dict())
+
+    data = {
+        "current_jobs": current_jobs,
+        "jobs": jobs,
+        "new_jobs_in_past": deps.db.get_new_harvest_jobs_in_past(),
+        "failures": failures,
+        "current_time": current_time,
+        "window_start": start_time,
+    }
+    logger.info(
+        "Rendered metrics page current_jobs=%s completed_jobs_total=%s "
+        "completed_jobs_returned=%s failure_total=%s failure_returned=%s "
+        "window_start=%s window_end=%s",
+        len(current_jobs),
+        count_jobs,
+        len(jobs),
+        count_errors,
+        len(failures),
+        start_time.isoformat(),
+        current_time.isoformat(),
+    )
+    return render_template(
+        "metrics_dashboard.html",
+        pagination_jobs=pagination_jobs.to_dict(),
+        pagination_errors=pagination_errors.to_dict(),
+        data=data,
+    )
 
 
 @main.route("/openapi/docs")
