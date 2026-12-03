@@ -190,7 +190,7 @@ def test_failed_job_cleanup_email_also_has_a_link(
 UNSUBSCRIBE_FORM_URL = "https://touchpoints.app.cloud.gov/touchpoints/ffb7e9d0/submit"
 
 
-def test_report_emails_include_unsubscribe_link(
+def test_report_emails_include_unsubscribe_link_except_for_support(
     app, interface_no_jobs, source_data_dcatus, monkeypatch
 ):
     job = finished_job(interface_no_jobs, source_data_dcatus)
@@ -227,13 +227,17 @@ def test_report_emails_include_unsubscribe_link(
         link = BeautifulSoup(call.kwargs["html_body"], "html.parser").select_one(
             ".unsubscribe-link"
         )
-        assert (
-            "To unsubscribe from these emails, submit this form: "
-            f"{UNSUBSCRIBE_FORM_URL}"
-        ) in body
-        assert link is not None
-        assert link["href"] == UNSUBSCRIBE_FORM_URL
-        assert link.get_text() == "Unsubscribe"
+        if call.args[0] == ["support@gsa.gov"]:
+            assert UNSUBSCRIBE_FORM_URL not in body
+            assert link is None
+        else:
+            assert (
+                "To unsubscribe from these emails, submit this form: "
+                f"{UNSUBSCRIBE_FORM_URL}"
+            ) in body
+            assert link is not None
+            assert link["href"] == UNSUBSCRIBE_FORM_URL
+            assert link.get_text() == "Unsubscribe"
 
 
 def test_failed_job_cleanup_email_has_no_unsubscribe_link(

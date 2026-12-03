@@ -901,11 +901,6 @@ class HarvestSource:
                     f"- Report recipients: {format_recipient_list(self.notification_emails)}\n"
                     f"- Error: {error_message}\n"
                     f"- Technical details: {job_url}\n\n"
-                    "====\n"
-                    "You received this email because you subscribed to harvester "
-                    "updates.\n"
-                    f"{unsubscribe_guidance()}\n"
-                    "Please do not reply to this email, as it is not monitored."
                 )
             else:
                 subject = "Harvest Job Completed"
@@ -943,11 +938,6 @@ class HarvestSource:
                     f"- Records Errored: {job_results['records_errored']}\n"
                     f"- Records Warned: {job_results['records_warned']}\n"
                     f"- Records Validated: {job_results['records_validated']}\n\n"
-                    "====\n"
-                    "You received this email because you subscribed to harvester "
-                    "updates.\n"
-                    f"{unsubscribe_guidance()}\n"
-                    "Please do not reply to this email, as it is not monitored."
                 )
             subject = with_environment_prefix(subject)
             support_recipient = SMTP_CONFIG.get("recipient")
@@ -969,8 +959,17 @@ class HarvestSource:
                 frequency_notice = notification_frequency_notice(
                     source.notification_frequency
                 )
+                is_support_recipient = recipient == support_recipient
+                unsubscribe_line = (
+                    "" if is_support_recipient else f"{unsubscribe_guidance()}\n"
+                )
                 recipient_body = (
-                    f"{body}\n\n"
+                    f"{body}"
+                    "====\n"
+                    "You received this email because you subscribed to harvester "
+                    "updates.\n"
+                    f"{unsubscribe_line}"
+                    "Please do not reply to this email, as it is not monitored.\n\n"
                     "Updated your metadata?\n"
                     "You can request a reharvest without contacting the Data.gov "
                     "team.\n\n"
@@ -1001,7 +1000,9 @@ class HarvestSource:
                     catalog_base_url=CATALOG_BASE_URL,
                     notification_frequency=source.notification_frequency,
                     notification_emails=self.notification_emails,
-                    unsubscribe_url=UNSUBSCRIBE_FORM_URL,
+                    unsubscribe_url=(
+                        None if is_support_recipient else UNSUBSCRIBE_FORM_URL
+                    ),
                 )
                 send_email_to_recipients(
                     [recipient], subject, recipient_body, html_body=html_body
