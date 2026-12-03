@@ -1927,3 +1927,57 @@ class TestMetricsPagination:
         response = client.get("/metrics/?jobs_page=3&errors_page=2")
 
         assert response.status_code == 200
+
+    @pytest.fixture
+    def paginated_metrics(self, interface, source):
+        for _ in range(15):
+            job = interface.add_harvest_job(
+                {"harvest_source_id": source.id, "status": "complete"}
+            )
+            interface.add_harvest_job_error(
+                {"harvest_job_id": job.id, "message": "error", "type": "Exception"}
+            )
+
+    def test_metrics_jobs_partial_refreshes_errors_links_out_of_band(
+        self, client, paginated_metrics
+    ):
+        response = client.get(
+            "/metrics/?jobs_page=2",
+            headers={"HX-Request": "true", "HX-Target": "paginated__harvest-jobs"},
+        )
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert '<div id="paginated__harvest-jobs">' in html
+        assert '<div id="paginated__harvest-errors" hx-swap-oob="true">' in html
+        assert 'href="/metrics/?jobs_page=2&amp;errors_page=2"' in html
+
+    def test_metrics_errors_partial_refreshes_jobs_links_out_of_band(
+        self, client, paginated_metrics
+    ):
+        response = client.get(
+            "/metrics/?jobs_page=2&errors_page=2",
+            headers={"HX-Request": "true", "HX-Target": "paginated__harvest-errors"},
+        )
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert '<div id="paginated__harvest-errors">' in html
+        assert '<div id="paginated__harvest-jobs" hx-swap-oob="true">' in html
+        assert 'href="/metrics/?jobs_page=1&amp;errors_page=2"' in html
+
+    def test_metrics_jobs_partial_skips_errors_section_without_errors(
+        self, client, interface, source
+    ):
+        for _ in range(15):
+            interface.add_harvest_job(
+                {"harvest_source_id": source.id, "status": "complete"}
+            )
+
+        response = client.get(
+            "/metrics/?jobs_page=2",
+            headers={"HX-Request": "true", "HX-Target": "paginated__harvest-jobs"},
+        )
+
+        assert response.status_code == 200
+        assert "paginated__harvest-errors" not in response.data.decode()
