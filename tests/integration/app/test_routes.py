@@ -1878,66 +1878,74 @@ class TestQueryParameterValidation:
 
 
 class TestMetricsPagination:
-    def test_metrics_loads_specific_jobs_page_from_url(self, client, job):
-        """Test metrics page loads specific jobs page when URL parameter is provided."""
-        response = client.get("/metrics/?jobs_page=3")
-
-        assert response.status_code == 200
-        assert b"Recently completed harvest jobs" in response.data
-
-    def test_metrics_loads_specific_errors_page_from_url(self, client, job):
-        """Test metrics page loads specific errors page when URL parameter is provided."""
-        response = client.get("/metrics/?errors_page=2")
-
-        assert response.status_code == 200
-        assert b"Recent failed jobs" in response.data
-
-    def test_metrics_handles_invalid_jobs_page_number(self, client):
-        """Test metrics page handles invalid jobs page numbers gracefully."""
-        response = client.get("/metrics/?jobs_page=999")
-        assert response.status_code == 200
-
-    def test_metrics_handles_negative_jobs_page_number(self, client):
-        """Test metrics page handles negative page numbers gracefully."""
-        response = client.get("/metrics/?jobs_page=-1")
-        assert response.status_code == 200
-
-    def test_metrics_handles_zero_jobs_page_number(self, client):
-        """Test metrics page handles zero page numbers gracefully."""
-        response = client.get("/metrics/?jobs_page=0")
-        assert response.status_code == 200
-
-    def test_metrics_pagination_buttons_have_href_attributes(
-        self, client, interface, source
-    ):
-        """Test pagination buttons include href attributes for bookmarkable URLs."""
-        for i in range(15):
-            interface.add_harvest_job(
-                {"harvest_source_id": source.id, "status": "complete"}
-            )
-
-        response = client.get("/metrics/")
-
-        assert response.status_code == 200
-        html = response.data.decode()
-
-        assert 'href="/metrics/?' in html
-
-    def test_metrics_preserves_independent_pagination_state(self, client, job):
-        """Test jobs and errors pagination states are independent."""
-        response = client.get("/metrics/?jobs_page=3&errors_page=2")
-
-        assert response.status_code == 200
-
     @pytest.fixture
     def paginated_metrics(self, interface, source):
-        for _ in range(15):
+        for _ in range(25):
             job = interface.add_harvest_job(
                 {"harvest_source_id": source.id, "status": "complete"}
             )
             interface.add_harvest_job_error(
                 {"harvest_job_id": job.id, "message": "error", "type": "Exception"}
             )
+
+    @staticmethod
+    def current_page(html, section_id):
+        section = html.split(f'id="{section_id}"', 1)[1]
+        match = re.search(r'aria-label="Page (\d+)"\s+aria-current="page"', section)
+        return int(match.group(1))
+
+    @pytest.mark.parametrize(
+        "query, jobs_page, errors_page",
+        [
+            ("", 1, 1),
+            ("?jobs_page=2", 2, 1),
+            ("?errors_page=2", 1, 2),
+            ("?jobs_page=3&errors_page=2", 3, 2),
+        ],
+    )
+    def test_metrics_loads_pages_from_url(
+        self, client, paginated_metrics, query, jobs_page, errors_page
+    ):
+        response = client.get(f"/metrics/{query}")
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert self.current_page(html, "paginated__harvest-jobs") == jobs_page
+        assert self.current_page(html, "paginated__harvest-errors") == errors_page
+
+    @pytest.mark.parametrize("page", ["0", "-1", "abc"])
+    def test_metrics_defaults_invalid_page_to_first(
+        self, client, paginated_metrics, page
+    ):
+        response = client.get(f"/metrics/?jobs_page={page}&errors_page={page}")
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert self.current_page(html, "paginated__harvest-jobs") == 1
+        assert self.current_page(html, "paginated__harvest-errors") == 1
+
+    def test_metrics_clamps_page_beyond_last_to_last(self, client, paginated_metrics):
+        response = client.get("/metrics/?jobs_page=999&errors_page=999")
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert self.current_page(html, "paginated__harvest-jobs") == 3
+        assert self.current_page(html, "paginated__harvest-errors") == 3
+
+    def test_metrics_out_of_range_page_without_data_renders(self, client):
+        response = client.get("/metrics/?jobs_page=999&errors_page=-1")
+
+        assert response.status_code == 200
+        assert b"No harvest jobs found in the last 7 days." in response.data
+
+    def test_metrics_pagination_buttons_have_href_attributes(
+        self, client, paginated_metrics
+    ):
+        response = client.get("/metrics/?errors_page=2")
+
+        html = response.data.decode()
+        assert 'href="/metrics/?errors_page=2&amp;jobs_page=2"' in html
+        assert 'href="/metrics/?errors_page=3"' in html
 
     def test_metrics_jobs_partial_refreshes_errors_links_out_of_band(
         self, client, paginated_metrics
