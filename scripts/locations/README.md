@@ -75,3 +75,41 @@ uniformly dated geographic dataset.
 
 The importer defaults to a rolled-back dry run. Actual imports
 require --apply and a configured LOCATIONS_DATABASE_URL.
+
+## Reproducible dataset build
+
+Download the five compressed source CSV files from the GSA #5111
+Google Drive release folder into a local `sources/` directory.
+
+Run:
+
+    python scripts/locations/build_locations.py \
+      /path/to/release-package \
+      /path/to/output
+
+The build reads the five compressed CSV sources and produces:
+
+- locations_final.csv
+- locations_lookup.csv
+- locations_provenance.csv
+- build_manifest.json
+
+Verified output:
+- Records: 63,730
+- Invalid geometries: 0
+- SHA-256:
+  42f20a0e0831f7bbe0dae68292f6e0352eb50d89596d86cdd2f702d6ce8fdafc
+
+Difference analysis against the legacy dataset:
+- Added: 0
+- Removed: 0
+- Changed geometries: 62,920
+- Unchanged: 810
+- Changed metadata: 0
+
+This is a candidate release. Geographic suitability and
+development database import must be reviewed before production use.
+
+The source counts are currently fixed to this candidate release.
+Adding new location names requires revising the source inventory
+and expected-count validation.
