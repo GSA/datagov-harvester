@@ -10,6 +10,7 @@ from flask import Response
 
 from app.constants import SLUG_ERROR_MESSAGE
 from app.deps import UnsafeTemplateEnvError, render_block
+from app.paginate import Pagination
 from harvester.harvest import HarvestSource
 
 # ruff: noqa: F401
@@ -2001,3 +2002,38 @@ class TestMetricsPagination:
 
         assert response.status_code == 200
         assert b"Metrics Dashboard" in response.data
+
+
+class TestPaginationArrow:
+    ARROW_TEMPLATE = (
+        "{% from 'components/pagination/pagination_arrow.html' "
+        "import pagination_arrow %}"
+        "{{ pagination_arrow('next', pagination, htmx_vars, push_url=push_url) }}"
+    )
+
+    def render_next_arrow(self, app, push_url):
+        htmx_vars = {
+            "target_div": "#paginated__datasets",
+            "endpoint_url": "/harvest_source/abc",
+            "page_param": "page",
+        }
+        with app.test_request_context("/harvest_source/abc?other=1"):
+            return app.jinja_env.from_string(self.ARROW_TEMPLATE).render(
+                pagination=Pagination(count=100).to_dict(),
+                htmx_vars=htmx_vars,
+                push_url=push_url,
+            )
+
+    def test_arrow_without_push_url_keeps_htmx_only_link(self, app):
+        html = self.render_next_arrow(app, push_url=False)
+
+        assert 'hx-get="/harvest_source/abc?page=2"' in html
+        assert "hx-push-url" not in html
+        assert "href=" not in html.split("<svg")[0]
+
+    def test_arrow_with_push_url_adds_href_and_preserves_args(self, app):
+        html = self.render_next_arrow(app, push_url=True)
+
+        assert 'href="/harvest_source/abc?other=1&amp;page=2"' in html
+        assert 'hx-get="/harvest_source/abc?other=1&amp;page=2"' in html
+        assert 'hx-push-url="true"' in html

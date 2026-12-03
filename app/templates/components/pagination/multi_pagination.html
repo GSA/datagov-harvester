@@ -12,13 +12,13 @@
 <nav aria-label="Pagination" class="usa-pagination">
     <ul class="usa-pagination__list">
         {% if config.pagination.page_count > 7 and config.pagination.current > 1 %}
-            {{ pagination_arrow('previous', config.pagination, config) }}
+            {{ pagination_arrow('previous', config.pagination, config, push_url=True) }}
         {% endif %}
 
         {% include "components/pagination/multi_pagination_numbers.html" %}
 
         {% if config.pagination.page_count > 7 and config.pagination.current < config.pagination.page_count %}
-            {{ pagination_arrow('next', config.pagination, config) }}
+            {{ pagination_arrow('next', config.pagination, config, push_url=True) }}
         {% endif %}
     </ul>
 </nav>
