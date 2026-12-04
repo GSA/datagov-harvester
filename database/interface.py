@@ -16,6 +16,7 @@ from sqlalchemy import (
     func,
     inspect,
     literal,
+    or_,
     select,
     text,
     tuple_,
@@ -935,8 +936,17 @@ class HarvesterDBInterface:
             .outerjoin(
                 HarvestRecord, HarvestRecord.id == HarvestRecordError.harvest_record_id
             )
-            .filter(HarvestRecordError.harvest_record_id.in_(page_ids))
+            .filter(HarvestRecordError.harvest_job_id == job_id)
         )
+        # errors without a record (raised before it was stored, or left after
+        # it was deleted) group under None, which SQL IN never matches
+        record_ids = [record_id for record_id in page_ids if record_id is not None]
+        record_filter = HarvestRecordError.harvest_record_id.in_(record_ids)
+        if None in page_ids:
+            record_filter = or_(
+                record_filter, HarvestRecordError.harvest_record_id.is_(None)
+            )
+        issues_q = issues_q.filter(record_filter)
         if severity is not None:
             issues_q = issues_q.filter(HarvestRecordError.severity == severity)
         issues_q = issues_q.group_by(
