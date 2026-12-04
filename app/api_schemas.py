@@ -16,6 +16,7 @@ from apiflask.fields import (
 from marshmallow import ValidationError, validate
 
 from app.constants import (
+    JOB_TYPE_VALUES,
     ORGANIZATION_SLUG_MAX_LENGTH,
     SLUG_ERROR_MESSAGE,
     SLUG_OPENAPI_PATTERN,
@@ -92,7 +93,7 @@ class JobCreate(Schema):
     id = String()
     harvest_source_id = String(required=True)
     status = String(required=True, validate=validate.OneOf(JOB_STATUS_VALUES))
-    job_type = String()
+    job_type = String(validate=validate.OneOf(JOB_TYPE_VALUES))
     date_created = DateTime()
     date_started = DateTime()
     date_finished = DateTime()
