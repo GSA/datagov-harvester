@@ -1,9 +1,15 @@
 {#
     The full pagination data object is passed so we can access current state, aria labels, and text labels.
   #}
-  {% macro pagination_arrow(direction, pagination, htmx_vars) %}
+  {% macro pagination_arrow(direction, pagination, htmx_vars, push_url=False) %}
     {% set page_var = ((pagination.current - 1) if direction == 'previous' else (pagination.current + 1)) | string() %}
-    {% set placeholder_link = htmx_vars.endpoint_url ~ "?" ~ htmx_vars.page_param ~ "=" ~ page_var %}
+    {% if push_url %}
+      {% set url_params = request.args.to_dict(flat=True) %}
+      {% set _ = url_params.update({htmx_vars.page_param: page_var}) %}
+      {% set placeholder_link = htmx_vars.endpoint_url ~ "?" ~ url_params|urlencode %}
+    {% else %}
+      {% set placeholder_link = htmx_vars.endpoint_url ~ "?" ~ htmx_vars.page_param ~ "=" ~ page_var %}
+    {% endif %}
 
     {% set link_attrs = {
       'class': 'usa-pagination__link usa-pagination__'  ~ direction ~ '-page',
@@ -12,7 +18,11 @@
 
     <li class="usa-pagination__item usa-pagination__arrow">
       <a
-        hx-get="{{ placeholder_link | default("javascript:void(0);") }}"
+        {% if push_url %}
+        href="{{ placeholder_link }}"
+        hx-push-url="true"
+        {% endif %}
+        hx-get="{{ placeholder_link }}"
         hx-target="{{htmx_vars.target_div}}"
         class="{{ link_attrs.class }}"
         aria-label="{{ link_attrs.aria_label }}"
