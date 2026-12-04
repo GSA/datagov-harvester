@@ -23,7 +23,7 @@
     {% endif %}
     {% if form %}
     <p>Updated your metadata? Confirm to request a normal harvest of this source.</p>
-    <form method="post" action="{{ url_for('main.refresh_harvest_source') }}">
+    <form class="usa-form" method="post" action="{{ url_for('main.refresh_harvest_source') }}">
         {{ form.hidden_tag() }}
         <input type="hidden" name="token" value="{{ token }}">
         {{ form.refresh(class_='usa-button') }}
