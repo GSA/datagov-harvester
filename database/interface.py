@@ -938,8 +938,6 @@ class HarvesterDBInterface:
             )
             .filter(HarvestRecordError.harvest_job_id == job_id)
         )
-        # errors without a record (raised before it was stored, or left after
-        # it was deleted) group under None, which SQL IN never matches
         record_ids = [record_id for record_id in page_ids if record_id is not None]
         record_filter = HarvestRecordError.harvest_record_id.in_(record_ids)
         if None in page_ids:
