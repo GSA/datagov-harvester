@@ -81,9 +81,9 @@
     {% if session['user'] %}
     <div class="config-actions dataset-config-actions margin-top-3">
         <h2>Edit slug</h2>
-        <form method="POST" action="{{ url_for('main.view_dataset', dataset_slug=data.dataset.slug) }}">
+        <form class="usa-form usa-form--large" method="POST" action="{{ url_for('main.view_dataset', dataset_slug=data.dataset.slug) }}">
             {{ form.hidden_tag() }}
-            <div class="usa-form-group margin-bottom-2">
+            <div class="usa-form-group">
                 {{ form.slug.label(class_='usa-label') }}
                 {{ form.slug(class_='usa-input' + (' usa-input--error' if form.slug.errors else ''),
                 aria_label=form.slug.label.text) }}
