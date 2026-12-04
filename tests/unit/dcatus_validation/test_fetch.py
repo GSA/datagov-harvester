@@ -55,15 +55,26 @@ def _json_response(body=b'{"dataset": []}'):
     return response
 
 
+@pytest.fixture
+def blocked_domains(monkeypatch):
+    """The real list is only in the VALIDATOR_BLOCKED_DOMAINS env var on
+    cloud.gov; tests use placeholder domains."""
+    monkeypatch.setattr(
+        fetch,
+        "BLOCKED_VALIDATOR_DOMAINS",
+        frozenset({"blocked.example", "rebind.test"}),
+    )
+
+
 class TestFetchJsonFromUrl:
     """Tests for fetch_json_from_url function"""
 
-    @pytest.mark.parametrize("domain", ["nip.io", "rbndr.us", "sslip.io", "traefik.me"])
+    @pytest.mark.parametrize("domain", ["blocked.example", "rebind.test"])
     @pytest.mark.parametrize(
         "host", ["{domain}", "sub.{domain}", "SUB.{domain}.", "sub。{domain}"]
     )
     def test_blocked_domain_is_rejected_before_dns_or_fetch(
-        self, domain, host, monkeypatch
+        self, domain, host, blocked_domains, monkeypatch
     ):
         resolve = Mock()
         get = Mock()
@@ -81,14 +92,16 @@ class TestFetchJsonFromUrl:
     @pytest.mark.parametrize(
         "host",
         [
-            "notnip.io",
-            "nip.io.example.com",
-            "rbndr.us.evil.org",
+            "notblocked.example",
+            "blocked.example.com",
+            "rebind.test.evil.org",
             "example.gov",
             "www.yahoo.com",
         ],
     )
-    def test_other_domains_use_existing_fetch_rules(self, host, monkeypatch):
+    def test_other_domains_use_existing_fetch_rules(
+        self, host, blocked_domains, monkeypatch
+    ):
         resolve = Mock(return_value=["8.8.8.8"])
         get = Mock(return_value=_json_response())
         monkeypatch.setattr(fetch, "_resolve_addresses", resolve)
@@ -98,11 +111,23 @@ class TestFetchJsonFromUrl:
         resolve.assert_called_once_with(host, None)
         get.assert_called_once()
 
+    def test_nothing_is_blocked_when_env_var_is_unset(self, monkeypatch):
+        monkeypatch.setattr(fetch, "BLOCKED_VALIDATOR_DOMAINS", frozenset())
+        resolve = Mock(return_value=["8.8.8.8"])
+        get = Mock(return_value=_json_response())
+        monkeypatch.setattr(fetch, "_resolve_addresses", resolve)
+        monkeypatch.setattr(fetch, "_http_get", get)
+
+        assert fetch_json_from_url("https://sub.blocked.example/data.json") == {
+            "dataset": []
+        }
+
     def test_redirect_to_blocked_domain_is_rejected_before_dns_or_fetch(
-        self, monkeypatch
+        self, blocked_domains, monkeypatch
     ):
         redirect = Mock(
-            status_code=302, headers={"Location": "https://sub.nip.io/data.json"}
+            status_code=302,
+            headers={"Location": "https://sub.blocked.example/data.json"},
         )
         redirect.close = Mock()
         resolve = Mock(return_value=["8.8.8.8"])
@@ -675,6 +700,43 @@ class TestFetchJsonFromUrl:
         assert "hunter2" not in caplog.text
         assert "catalog.json" not in caplog.text
         assert "url_hash=" in caplog.text
+
+
+class TestBlockedDomainsFromEnv:
+    @pytest.mark.parametrize("value", [None, "", "  ,  , "])
+    def test_unset_or_empty_adds_nothing(self, value):
+        assert fetch._blocked_domains_from_env(value) == frozenset()
+
+    def test_entries_are_split_and_normalized(self):
+        assert fetch._blocked_domains_from_env(
+            " Evil.Example ,*.wild.example\n.dot.example. bücher.example,,"
+        ) == {
+            "evil.example",
+            "wild.example",
+            "dot.example",
+            "xn--bcher-kva.example",
+        }
+
+    def test_env_domains_are_blocked_at_startup(self, monkeypatch):
+        import importlib
+
+        import dcatus_validation.fetch
+
+        monkeypatch.setenv("VALIDATOR_BLOCKED_DOMAINS", "evil.example, other.test")
+        try:
+            module = importlib.reload(dcatus_validation.fetch)
+            assert module.BLOCKED_VALIDATOR_DOMAINS == {"evil.example", "other.test"}
+            resolve = Mock()
+            monkeypatch.setattr(module, "_resolve_addresses", resolve)
+            with pytest.raises(
+                module.InvalidCatalogSource,
+                match=module.BLOCKED_VALIDATOR_DOMAIN_MESSAGE,
+            ):
+                module.fetch_json_from_url("https://a.b.evil.example/data.json")
+            resolve.assert_not_called()
+        finally:
+            monkeypatch.undo()
+            importlib.reload(dcatus_validation.fetch)
 
 
 class TestPrivateAddressDefault:

@@ -842,13 +842,17 @@ class TestRefusedUrlIsExplained:
         }
 
     def test_blocked_domain(self, validator_client, monkeypatch):
+        monkeypatch.setattr(
+            "dcatus_validation.fetch.BLOCKED_VALIDATOR_DOMAINS",
+            frozenset({"blocked.example"}),
+        )
         resolve = Mock()
         get = Mock()
         monkeypatch.setattr("dcatus_validation.fetch._resolve_addresses", resolve)
         monkeypatch.setattr("dcatus_validation.fetch._http_get", get)
 
         res = validator_client.post(
-            URL, json=self._url_form("https://sub.rbndr.us/catalog.json")
+            URL, json=self._url_form("https://sub.blocked.example/catalog.json")
         )
 
         assert res.status_code == 400
