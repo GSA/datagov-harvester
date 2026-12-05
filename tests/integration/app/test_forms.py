@@ -97,6 +97,70 @@ class TestForms:
         assert len(orgs) == 1
         assert orgs[0].slug == "duplicate-slug"
 
+    def test_add_organization_redirects_to_new_organization(
+        self, app, client, interface
+    ):
+        app.config.update({"WTF_CSRF_ENABLED": False})
+        with client.session_transaction() as sess:
+            sess["user"] = "tester@gsa.gov"
+
+        data = {
+            "name": "Redirect Org",
+            "logo": "https://example.com/logo.png",
+            "slug": "redirect-org",
+        }
+        res = client.post("/organization/add", data=data)
+
+        org = interface.get_all_organizations()[0]
+        assert res.status_code == 302
+        assert res.location == f"/organization/{org.id}"
+
+        page = client.get(res.location).data.decode()
+        assert f"Added new organization with ID: {org.id}" in page
+
+    def test_add_organization_conflict_warning_shows_on_new_organization(
+        self, app, client, interface
+    ):
+        app.config.update({"WTF_CSRF_ENABLED": False})
+        with client.session_transaction() as sess:
+            sess["user"] = "tester@gsa.gov"
+
+        data = {
+            "name": "Conflict Org",
+            "logo": "https://example.com/logo.png",
+            "slug": "conflict-org",
+            "code_repo_url": "https://github.com/GSA",
+            "code_repo_exempt": "y",
+        }
+        res = client.post("/organization/add", data=data, follow_redirects=True)
+
+        org = interface.get_all_organizations()[0]
+        assert res.request.path == f"/organization/{org.id}"
+        assert "both a repository URL and an exemption" in res.data.decode()
+
+    def test_add_organization_save_failure_stays_on_form(
+        self, app, client, interface, monkeypatch
+    ):
+        app.config.update({"WTF_CSRF_ENABLED": False})
+        with client.session_transaction() as sess:
+            sess["user"] = "tester@gsa.gov"
+
+        monkeypatch.setattr(interface, "add_organization", lambda org_data: None)
+
+        data = {
+            "name": "Unsaved Org",
+            "logo": "https://example.com/logo.png",
+            "slug": "unsaved-org",
+        }
+        res = client.post("/organization/add", data=data)
+
+        assert res.status_code == 200
+        page = res.data.decode()
+        assert "Failed to add organization." in page
+        # The add form is shown again with what was typed.
+        assert 'value="Unsaved Org"' in page
+        assert 'value="unsaved-org"' in page
+
     def test_add_harvest_source_strips_string_fields(
         self, app, client, interface, organization_data
     ):
