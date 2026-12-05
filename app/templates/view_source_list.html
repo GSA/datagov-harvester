@@ -28,8 +28,30 @@
       </button>
     </form>
   </div>
+  <form class="list-page-filters" method="get" action="{{ url_for('main.harvest_source_list') }}"
+    aria-label="Filter harvest sources by setting">
+    {% if data.show_archived %}
+    <input type="hidden" name="show_archived" value="true">
+    {% endif %}
+    {% for filter in data.filters %}
+    <div class="list-page-filters__field">
+      <label class="usa-label list-page-search__label" for="filter-{{ filter.name }}">{{ filter.label }}</label>
+      <select class="usa-select" id="filter-{{ filter.name }}" name="{{ filter.name }}">
+        <option value="">All ({{ filter.total }})</option>
+        {% for value, count in filter.options %}
+        <option value="{{ value }}"{% if value == filter.selected %} selected{% endif %}>{{ value }} ({{ count }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endfor %}
+    <button class="usa-button usa-button--outline list-page-filters__submit" type="submit">Apply filters</button>
+    {% if data.selected_filters %}
+    <a class="usa-link list-page-filters__clear"
+       href="{{ url_for('main.harvest_source_list', show_archived='true' if data.show_archived else None) }}">Clear filters</a>
+    {% endif %}
+  </form>
   <div class="margin-top-2">
-    <a href="{{ url_for('main.harvest_source_list', show_archived='true' if not data.show_archived else 'false') }}"
+    <a href="{{ url_for('main.harvest_source_list', show_archived='true' if not data.show_archived else 'false', **data.selected_filters) }}"
        class="usa-button usa-button--outline">
       {% if data.show_archived %}
         Hide Archived Sources
@@ -55,6 +77,7 @@
                 <th scope="col">Name</th>
                 <th scope="col">Organization</th>
                 <th scope="col">Source type</th>
+                <th scope="col">Schema type</th>
                 <th scope="col">Frequency</th>
                 <th scope="col">Description</th>
             </tr>
@@ -70,6 +93,7 @@
                 </th>
                 <td data-label="Organization">{{ source.org.name if source.org else "N/A" }}</td>
                 <td data-label="Source type">{{ source.source_type | else_na }}</td>
+                <td data-label="Schema type">{{ source.schema_type | else_na }}</td>
                 <td data-label="Frequency">{{ source.frequency | else_na }}</td>
                 <td data-label="Description">{{ source.description | else_na }}</td>
             </tr>

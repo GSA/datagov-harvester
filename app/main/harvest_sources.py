@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 
 from flask import current_app, flash, g, redirect, render_template, request, url_for
 
@@ -24,6 +25,7 @@ from harvester.utils.general_utils import (
 )
 from harvester.utils.notification_frequency import notification_frequency_notice
 from harvester.utils.reharvest_links import read_reharvest_token
+from shared.constants import FREQUENCY_VALUES, SCHEMA_TYPE_VALUES, SOURCE_TYPE_VALUES
 
 from . import main
 
@@ -681,15 +683,70 @@ def update_harvest_source_actions(source_id: str):
     return redirect(url_for("main.view_harvest_source", source_id=source_id))
 
 
+# Settings the harvest source list can be filtered by: query parameter and
+# HarvestSource attribute, label, and the values offered in the dropdown.
+SOURCE_LIST_FILTERS = (
+    ("frequency", "Frequency", FREQUENCY_VALUES),
+    ("schema_type", "Schema type", SCHEMA_TYPE_VALUES),
+    ("source_type", "Source type", SOURCE_TYPE_VALUES),
+)
+
+
+def filter_harvest_sources(sources, args):
+    """Filter harvest sources by the settings in SOURCE_LIST_FILTERS.
+
+    Values that are not allowed for a setting are ignored. Each dropdown
+    counts the sources that match the other selected filters, so a count
+    is the number of sources the list would show if that value were picked.
+
+    Returns the matching sources, the selected filters as a dict, and one
+    dict per dropdown with its options and counts.
+    """
+    selected = {
+        name: args.get(name)
+        for name, _, values in SOURCE_LIST_FILTERS
+        if args.get(name) in values
+    }
+
+    def matches(source, ignore=None):
+        return all(
+            getattr(source, name) == value
+            for name, value in selected.items()
+            if name != ignore
+        )
+
+    filters = []
+    for name, label, values in SOURCE_LIST_FILTERS:
+        counts = Counter(getattr(s, name) for s in sources if matches(s, name))
+        filters.append(
+            {
+                "name": name,
+                "label": label,
+                "selected": selected.get(name, ""),
+                "total": sum(counts.values()),
+                "options": [(value, counts[value]) for value in values],
+            }
+        )
+
+    return [s for s in sources if matches(s)], selected, filters
+
+
 @main.route("/harvest_source_list/", methods=["GET"])
 def harvest_source_list():
     show_archived = request.args.get("show_archived", "false").lower() == "true"
-    sources = deps.db.get_all_harvest_sources(include_archived=show_archived)
-    data = {"harvest_sources": sources, "show_archived": show_archived}
+    sources = deps.db.get_all_harvest_sources(include_archived=show_archived) or []
+    sources, selected_filters, filters = filter_harvest_sources(sources, request.args)
+    data = {
+        "harvest_sources": sources,
+        "show_archived": show_archived,
+        "filters": filters,
+        "selected_filters": selected_filters,
+    }
     logger.info(
-        "Rendered harvest source list count=%s show_archived=%s",
-        len(sources) if sources else 0,
+        "Rendered harvest source list count=%s show_archived=%s filters=%s",
+        len(sources),
         show_archived,
+        selected_filters,
     )
     return render_template("view_source_list.html", data=data)
 
