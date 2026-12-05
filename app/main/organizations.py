@@ -43,9 +43,9 @@ def add_organization():
                     ),
                     "warning",
                 )
-        else:
-            flash("Failed to add organization.", "error")
-        return redirect(url_for("main.organization_list"))
+            return redirect(url_for("main.view_organization", org_identifier=org.id))
+        # Stay on the add form, with what was typed, so the user can retry.
+        flash("Failed to add organization.", "error")
     elif form.errors:
         # Flash individual error messages
         for field, errors in form.errors.items():
