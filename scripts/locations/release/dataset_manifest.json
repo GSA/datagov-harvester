@@ -1,0 +1,17 @@
+{
+  "filename": "locations_final.csv",
+  "status": "candidate - pending dev import verification",
+  "records": 63730,
+  "counts_by_type": {
+    "us_postalcode": 60288,
+    "us_county": 3141,
+    "country": 250,
+    "us_state": 51
+  },
+  "sha256": "42f20a0e0831f7bbe0dae68292f6e0352eb50d89596d86cdd2f702d6ce8fdafc",
+  "format": "CSV, hexadecimal EWKB, EPSG:4326",
+  "unresolved_legacy_geometries": 810,
+  "reproducible_build": true,
+  "source_count": 5,
+  "legacy_records": 810
+}
