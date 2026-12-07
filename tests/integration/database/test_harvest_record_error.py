@@ -240,3 +240,54 @@ def test_get_harvest_record_issues(
     assert {i[0].severity for i in issues} == {"error", "warning"}
     # honors the count kwarg
     assert interface.get_harvest_record_issues(job.id, count=True) == 2
+
+
+def test_record_errors_view_includes_errors_without_a_record(
+    interface,
+    organization_data,
+    source_data_dcatus,
+    job_data_dcatus,
+    record_data_dcatus,
+):
+    interface.add_organization(organization_data)
+    interface.add_harvest_source(source_data_dcatus)
+    job = interface.add_harvest_job(job_data_dcatus)
+    record = interface.add_harvest_record(record_data_dcatus[2])
+
+    interface.add_harvest_record_error(
+        {
+            "message": "an error",
+            "type": "ValidationException",
+            "harvest_job_id": job.id,
+            "harvest_record_id": record.id,
+        }
+    )
+    # raised before the record is stored, or left behind when it's deleted
+    for identifier in ["dup-1", "dup-2"]:
+        interface.add_harvest_record_error(
+            {
+                "message": f"Duplicate identifier '{identifier}'",
+                "type": "DuplicateIdentifierException",
+                "harvest_job_id": job.id,
+                "harvest_record_id": None,
+            }
+        )
+
+    view_records = interface.get_harvest_record_errors_by_job(
+        job.id, for_view=True, per_page=999
+    )
+    count = interface.get_harvest_record_errors_by_job(
+        job.id, for_view=True, count=True
+    )
+
+    assert count == len(view_records) == 2
+    by_id = {r["harvest_record_id"]: r for r in view_records}
+    assert by_id[record.id]["issues"][0]["messages"] == ["an error"]
+    without_record = by_id[None]
+    assert without_record["identifier"] is None
+    [issue] = without_record["issues"]
+    assert issue["type"] == "DuplicateIdentifierException"
+    assert sorted(issue["messages"]) == [
+        "Duplicate identifier 'dup-1'",
+        "Duplicate identifier 'dup-2'",
+    ]
