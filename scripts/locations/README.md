@@ -23,8 +23,11 @@ The existing geometry is represented as hexadecimal WKB/EWKB.
 
 ## Status
 
-Dataset selection and database schema verification are pending.
-No database changes have been made.
+The candidate dataset and reproducible build are complete.
+The full dataset was imported and verified successfully in a local
+PostgreSQL/PostGIS 3.4 database. No GSA development or production
+database changes have been made. Geographic review and dev import
+verification remain pending.
 
 ## GSA issue #5111 [G Updated location boundaries
 
@@ -113,3 +116,44 @@ development database import must be reviewed before production use.
 The source counts are currently fixed to this candidate release.
 Adding new location names requires revising the source inventory
 and expected-count validation.
+
+
+## Release configuration and future updates
+
+The versioned configuration is `release/build_config.json`.
+It defines the source CSV filenames, expected row counts and total
+for this candidate release. Future releases may update these values
+alongside updated source CSVs and documentation.
+
+Use `--expected-count` with `import_locations.py` when an approved
+future release has a different record count. The current candidate
+continues to require 63,730 records by default.
+
+New location names need unique, approved IDs and must be included in
+a documented source CSV. The source data must be regenerated as
+needed, not simply patched into the generated final CSV.
+
+## Verified local import
+
+The complete 63,730-record candidate was imported into disposable
+PostgreSQL/PostGIS 3.4 on Docker.
+
+- Total rows: 63,730
+- Valid geometries: 63,730
+- EPSG:4326 geometries: 63,730
+- MultiPolygon geometries: 63,730
+- Repeat import: passed
+- Dry-run validation: passed
+- Wrong database name: rejected without modifying records
+
+These tests do not establish compatibility with the deployed GSA
+development database.
+
+The comparison results describe existing record IDs: 0 added,
+0 removed, 62,920 changed geometries and 810 unchanged records.
+They do not establish whether additional locations exist in the
+new upstream geographic sources.
+
+Before a development import, coordinate with #devsecops, verify the
+actual schema and dependent services, and agree on backup and
+rollback procedures.
