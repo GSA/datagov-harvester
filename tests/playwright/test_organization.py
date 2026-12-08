@@ -172,9 +172,9 @@ class TestOrganizationCodeRepoFields:
 
         # Should show a warning flash message
         expect(
-            authed_page.locator(".usa-alert--warning").filter(
-                has_text="both a repository URL and an exemption"
-            )
+            authed_page.get_by_role("region", name="Notifications")
+            .locator(".usa-alert--warning")
+            .filter(has_text="both a repository URL and an exemption")
         ).to_be_visible()
 
     def test_edit_form_has_code_repo_fields(self, apage):

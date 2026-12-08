@@ -136,7 +136,10 @@ class TestForms:
 
         org = interface.get_all_organizations()[0]
         assert res.request.path == f"/organization/{org.id}"
-        assert "both a repository URL and an exemption flag" in res.data.decode()
+        assert (
+            "Warning: Organization has both a repository URL and an exemption flag set."
+            in res.data.decode()
+        )
 
     def test_add_organization_save_failure_returns_to_add_form(
         self, app, client, interface, monkeypatch
