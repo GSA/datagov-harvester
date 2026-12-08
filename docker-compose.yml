@@ -56,6 +56,8 @@ services:
       environment:
         MDTRANSLATOR_PORT: ${MDTRANSLATOR_PORT}
         MDTRANSLATOR_URL: ${MDTRANSLATOR_URL}
+        # mdTranslator isn't thread-safe: concurrent requests can get each other's output
+        RAILS_MAX_THREADS: 1
       ports:
         - "${MDTRANSLATOR_PORT}:3000"
       healthcheck:
