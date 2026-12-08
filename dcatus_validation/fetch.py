@@ -157,10 +157,44 @@ FETCH_CONNECT_ATTEMPTS = 3
 MAX_FETCH_REDIRECTS = 5
 _REDIRECT_STATUS_CODES = {301, 302, 303, 307, 308}
 
-# These DNS rebinding/IP-mapping services cause unwanted lookup and egress
-# traffic when submitted to the public validator. Keep this narrow: ordinary
-# publisher domains still follow the existing address and egress rules.
-BLOCKED_VALIDATOR_DOMAINS = frozenset({"nip.io", "rbndr.us", "sslip.io", "traefik.me"})
+# Domains no catalog publisher uses, but that probes of the public validator
+# do (DNS rebinding, wildcard IP-mapping DNS, out-of-band/SSRF testing
+# services). Submitting them causes DNS lookups and egress traffic that
+# cloud.gov's threat detection flags (GSA/data.gov#6419). A domain blocks
+# itself and all of its subdomains.
+#
+# The list lives only in the VALIDATOR_BLOCKED_DOMAINS env var on cloud.gov,
+# not in this public repo, so it can change without a deploy and isn't
+# published. See SSRF protection 3 in docs/validator-security.md.
+
+
+def _normalize_blocked_domain(entry: str) -> str | None:
+    """Turn one configured entry ("*.Example.COM.", ".example.com") into the
+    form hostnames are compared in, or None if it is empty or unusable."""
+    domain = entry.strip().lower().removeprefix("*.").strip(".")
+    if not domain:
+        return None
+    try:
+        return domain.encode("idna").decode("ascii")
+    except UnicodeError:
+        logger.warning("Ignoring invalid VALIDATOR_BLOCKED_DOMAINS entry")
+        return None
+
+
+def _blocked_domains_from_env(value: str | None) -> frozenset[str]:
+    """Parse VALIDATOR_BLOCKED_DOMAINS: domains separated by commas or
+    whitespace. Read once at startup, so restart the app after changing it."""
+    if not value:
+        return frozenset()
+    entries = value.replace(",", " ").split()
+    return frozenset(
+        domain for domain in map(_normalize_blocked_domain, entries) if domain
+    )
+
+
+BLOCKED_VALIDATOR_DOMAINS = _blocked_domains_from_env(
+    os.getenv("VALIDATOR_BLOCKED_DOMAINS")
+)
 BLOCKED_VALIDATOR_DOMAIN_MESSAGE = "Validation of this URL's domain is not allowed."
 
 UNEXPECTED_FETCH_ERROR_MESSAGE = (
