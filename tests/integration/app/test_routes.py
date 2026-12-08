@@ -2037,6 +2037,7 @@ class TestPaginationArrow:
 
         assert 'hx-get="/harvest_source/abc?page=2"' in html
         assert "hx-push-url" not in html
+        assert "hx-swap" not in html
         assert "href=" not in html.split("<svg")[0]
 
     def test_arrow_with_push_url_adds_href_and_preserves_args(self, app):
@@ -2044,4 +2045,5 @@ class TestPaginationArrow:
 
         assert 'href="/harvest_source/abc?other=1&amp;page=2"' in html
         assert 'hx-get="/harvest_source/abc?other=1&amp;page=2"' in html
+        assert 'hx-swap="outerHTML"' in html
         assert 'hx-push-url="true"' in html

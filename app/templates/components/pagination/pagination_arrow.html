@@ -20,6 +20,7 @@
       <a
         {% if push_url %}
         href="{{ placeholder_link }}"
+        hx-swap="outerHTML"
         hx-push-url="true"
         {% endif %}
         hx-get="{{ placeholder_link }}"
