@@ -168,8 +168,8 @@ class TestOrganizationCodeRepoFields:
         # Submit form
         authed_page.get_by_role("button", name="Submit").click()
 
-        # Should redirect to organization list (form submitted successfully)
-        expect(authed_page).to_have_url("/organization_list/")
+        # Should redirect to the new organization's page
+        expect(authed_page).to_have_url(re.compile(r"/organization/[0-9a-f-]{36}$"))
 
         # Should show a warning flash message
         expect(
