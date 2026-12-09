@@ -183,6 +183,44 @@ class TestForms:
         assert b"Redirect Source" in follow.data
         assert b"Added new harvest source with ID:" in follow.data
 
+    def test_edit_harvest_source_description(
+        self, app, client, interface, organization_data, source_data_dcatus
+    ):
+        app.config.update({"WTF_CSRF_ENABLED": False})
+        with client.session_transaction() as sess:
+            sess["user"] = "tester@gsa.gov"
+
+        interface.add_organization(organization_data)
+        source_data_dcatus["description"] = "Original description"
+        interface.add_harvest_source(source_data_dcatus)
+        source_id = source_data_dcatus["id"]
+
+        edit_page = client.get(f"/harvest_source/edit/{source_id}")
+        assert edit_page.status_code == 200
+        soup = BeautifulSoup(edit_page.data, "html.parser")
+        assert (
+            soup.select_one("textarea#description").text.lstrip("\r\n")
+            == "Original description"
+        )
+
+        form_data = {
+            "organization_id": organization_data["id"],
+            "name": source_data_dcatus["name"],
+            "description": "  Updated source description  ",
+            "url": source_data_dcatus["url"],
+            "notification_emails": "user@example.com",
+            "frequency": "daily",
+            "schema_type": "dcatus1.1: federal",
+            "source_type": "document",
+            "notification_frequency": "always",
+            "send_report_email": "False",
+        }
+        response = client.post(f"/harvest_source/edit/{source_id}", data=form_data)
+        assert response.status_code == 302
+        assert interface.get_harvest_source(source_id).description == (
+            "Updated source description"
+        )
+
     def test_add_harvest_source_add_another_returns_to_form(
         self, app, client, interface, organization_data
     ):
