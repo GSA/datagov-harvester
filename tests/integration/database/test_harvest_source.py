@@ -1,8 +1,17 @@
 import uuid
+from datetime import datetime
 
-from sqlalchemy import event, text
+import pytest
+from sqlalchemy import event, select, text
 
-from database.models import Dataset, HarvestRecord
+from database.models import (
+    Dataset,
+    HarvestJob,
+    HarvestJobError,
+    HarvestRecord,
+    HarvestRecordCurrentIssue,
+    HarvestRecordError,
+)
 from tests.conftest import create_record_for_dataset, dataset_payload
 
 
@@ -574,65 +583,222 @@ def test_archive_harvest_source_has_records(
     assert "records in the Harvest source" in message
 
 
-def test_archive_harvest_source_preserves_jobs(
+@pytest.fixture
+def archivable_source(
     interface, organization_data, source_data_dcatus, job_data_dcatus
 ):
-    """Test archiving preserves all associated harvest jobs."""
-    from database.models import HarvestJob
-
+    """A cleared source: one finished harvest job and one finished clear job,
+    whose record was created then deleted, with linked and unlinked errors."""
     interface.add_organization(organization_data)
-    del source_data_dcatus["id"]
-    source_data_dcatus["url"] = "https://example.com/archive-preserves-jobs"
     source = interface.add_harvest_source(source_data_dcatus)
-
-    job_data_dcatus["harvest_source_id"] = source.id
-    del job_data_dcatus["id"]
-    job = interface.add_harvest_job(job_data_dcatus)
-
-    job_id = job.id
-
-    message, status = interface.archive_harvest_source(source.id, "test@example.com")
-
-    assert status == 200
-
-    job_after = interface.db.get(HarvestJob, job_id)
-    assert job_after is not None
-    assert job_after.harvest_source_id == source.id
-
-
-def test_archive_harvest_source_preserves_errors(
-    interface, organization_data, source_data_dcatus, job_data_dcatus
-):
-    """Test archiving preserves all associated errors."""
-    import uuid
-
-    from database.models import HarvestJobError
-
-    interface.add_organization(organization_data)
-    del source_data_dcatus["id"]
-    source_data_dcatus["url"] = "https://example.com/archive-preserves-errors"
-    source = interface.add_harvest_source(source_data_dcatus)
-
-    job_data_dcatus["harvest_source_id"] = source.id
-    del job_data_dcatus["id"]
-    job = interface.add_harvest_job(job_data_dcatus)
-
-    error = HarvestJobError(
-        id=str(uuid.uuid4()),
-        harvest_job_id=job.id,
-        type="connection_error",
-        message="Test error",
+    harvest_job = interface.add_harvest_job({**job_data_dcatus, "status": "complete"})
+    clear_job = interface.add_harvest_job(
+        {
+            "harvest_source_id": source.id,
+            "status": "complete",
+            "job_type": "clear",
+            "records_deleted": 1,
+        }
     )
-    interface.db.add(error)
-    interface.db.commit()
-    error_id = error.id
+    created = interface.add_harvest_record(
+        {
+            "harvest_job_id": harvest_job.id,
+            "harvest_source_id": source.id,
+            "identifier": "archived-record",
+            "source_raw": '{"title": "archived"}',
+            "action": "create",
+            "status": "success",
+            "date_created": datetime(2026, 1, 1),
+        }
+    )
+    interface.add_harvest_record(
+        {
+            "harvest_job_id": clear_job.id,
+            "harvest_source_id": source.id,
+            "identifier": "archived-record",
+            "action": "delete",
+            "status": "success",
+            "date_created": datetime(2026, 1, 2),
+        }
+    )
+    for record_id in (created.id, None):
+        interface.add_harvest_record_error(
+            {
+                "harvest_job_id": harvest_job.id,
+                "harvest_record_id": record_id,
+                "message": "record is invalid",
+                "type": "ValidationException",
+            }
+        )
+    return source
 
-    message, status = interface.archive_harvest_source(source.id, "test@example.com")
+
+def _record_rows_for_source(interface, source_id):
+    source_job_ids = select(HarvestJob.id).where(
+        HarvestJob.harvest_source_id == source_id
+    )
+    return {
+        "records": interface.db.query(HarvestRecord)
+        .filter_by(harvest_source_id=source_id)
+        .count(),
+        "record_errors": interface.db.query(HarvestRecordError)
+        .filter(HarvestRecordError.harvest_job_id.in_(source_job_ids))
+        .count(),
+        "current_issues": interface.db.query(HarvestRecordCurrentIssue)
+        .filter_by(harvest_source_id=source_id)
+        .count(),
+    }
+
+
+def test_archive_harvest_source_removes_records(interface, archivable_source):
+    assert _record_rows_for_source(interface, archivable_source.id)["records"] == 2
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
 
     assert status == 200
+    assert _record_rows_for_source(interface, archivable_source.id)["records"] == 0
 
-    error_after = interface.db.get(HarvestJobError, error_id)
-    assert error_after is not None
+
+def test_archive_harvest_source_removes_record_errors_and_current_issues(
+    interface, archivable_source
+):
+    before = _record_rows_for_source(interface, archivable_source.id)
+    assert before["record_errors"] == 2
+    assert before["current_issues"] >= 1
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    after = _record_rows_for_source(interface, archivable_source.id)
+    assert after["record_errors"] == 0
+    assert after["current_issues"] == 0
+
+
+def test_archive_harvest_source_keeps_job_summary_counts(
+    interface, archivable_source, job_data_dcatus
+):
+    counts = (
+        "records_total",
+        "records_added",
+        "records_updated",
+        "records_deleted",
+        "records_errored",
+        "records_ignored",
+    )
+    expected = {name: job_data_dcatus[name] for name in counts}
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    interface.db.expire_all()
+    assert (
+        interface.db.query(HarvestJob)
+        .filter_by(harvest_source_id=archivable_source.id)
+        .count()
+        == 2
+    )
+    job = interface.db.get(HarvestJob, job_data_dcatus["id"])
+    assert {name: getattr(job, name) for name in counts} == expected
+
+
+def test_archive_harvest_source_keeps_job_errors(
+    interface, archivable_source, job_data_dcatus
+):
+    error = interface.add_harvest_job_error(
+        {
+            "harvest_job_id": job_data_dcatus["id"],
+            "type": "ExtractExternalException",
+            "message": "connection refused",
+        }
+    )
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    assert interface.db.get(HarvestJobError, error.id) is not None
+
+
+def test_archive_harvest_source_leaves_other_sources_records(
+    interface,
+    archivable_source,
+    source_data_dcatus_2,
+    job_data_dcatus_2,
+    record_data_dcatus_2,
+):
+    interface.add_harvest_source(source_data_dcatus_2)
+    interface.add_harvest_job({**job_data_dcatus_2, "status": "complete"})
+    other_record = interface.add_harvest_record(
+        {**record_data_dcatus_2[0], "action": "delete"}
+    )
+    interface.add_harvest_record_error(
+        {
+            "harvest_job_id": job_data_dcatus_2["id"],
+            "harvest_record_id": other_record.id,
+            "message": "record is invalid",
+            "type": "ValidationException",
+        }
+    )
+    other_before = _record_rows_for_source(interface, source_data_dcatus_2["id"])
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    assert (
+        _record_rows_for_source(interface, source_data_dcatus_2["id"]) == other_before
+    )
+
+
+def test_can_archive_harvest_source_refuses_remaining_datasets(
+    interface, archivable_source, organization_data
+):
+    deleted_record = (
+        interface.db.query(HarvestRecord)
+        .filter_by(harvest_source_id=archivable_source.id, action="create")
+        .one()
+    )
+    interface.insert_dataset(
+        dataset_payload(
+            "dataset-left-after-clear",
+            deleted_record,
+            organization_data,
+            archivable_source,
+        )
+    )
+
+    ok, message, status = interface.can_archive_harvest_source(archivable_source.id)
+
+    assert ok is False
+    assert status == 409
+    assert "please clear it first" in message
+
+
+@pytest.mark.parametrize("job_status", ["new", "in_progress"])
+def test_can_archive_harvest_source_refuses_active_job(
+    interface, archivable_source, job_status
+):
+    interface.add_harvest_job(
+        {"harvest_source_id": archivable_source.id, "status": job_status}
+    )
+
+    message, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 409
+    assert "job" in message
+    interface.db.refresh(archivable_source)
+    assert archivable_source.is_archived is False
+    assert _record_rows_for_source(interface, archivable_source.id)["records"] == 2
 
 
 def test_get_all_harvest_sources_excludes_archived(
