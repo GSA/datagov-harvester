@@ -185,7 +185,7 @@ class OrganizationForm(FlaskForm):
     organization_type = SelectField(
         "Organization Type",
         choices=ORGANIZATION_TYPE_SELECT_CHOICES,
-        validators=[Optional()],
+        validators=[DataRequired()],
         default="",
     )
     aliases = StringField(

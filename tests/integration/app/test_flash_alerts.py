@@ -160,6 +160,7 @@ class TestFlashColors:
                 "name": "Bad URL Org",
                 "slug": "bad-url-org",
                 "logo": "https://example.com/logo.png",
+                "organization_type": "Federal Government",
                 "code_repo_url": "ftp://github.com/test",
             },
         )

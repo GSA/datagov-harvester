@@ -19,6 +19,7 @@ class TestHarvestAPICreateAndDestroy:
             "name": "Test Org New",
             "slug": f"test-org-{org_id[:8]}",
             "id": org_id,
+            "organization_type": "Federal Government",
         }
         res = apage.request.post(
             "/api/v1/organization/add",
@@ -53,6 +54,7 @@ class TestHarvestAPICreateAndDestroy:
             "name": f"Test Org New {suffix}",
             "slug": f"test-org-{suffix}",
             "id": org_id,
+            "organization_type": "Federal Government",
         }
         res = apage.request.post(
             "/api/v1/organization/add",

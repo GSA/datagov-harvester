@@ -5,6 +5,25 @@ from shared.constants import SOURCE_TYPE_VALUES
 
 
 class TestForms:
+    def test_add_organization_requires_type(self, app, client, interface):
+        app.config.update({"WTF_CSRF_ENABLED": False})
+        with client.session_transaction() as sess:
+            sess["user"] = "tester@gsa.gov"
+
+        response = client.post(
+            "/organization/add",
+            data={
+                "name": "Untyped Org",
+                "slug": "untyped-org",
+                "organization_type": "",
+            },
+        )
+
+        assert response.status_code == 200
+        assert b"Organization Type" in response.data
+        assert b"This field is required." in response.data
+        assert interface.get_all_organizations() == []
+
     def test_add_organization_strips_string_fields(self, app, client, interface):
         app.config.update({"WTF_CSRF_ENABLED": False})
         with client.session_transaction() as sess:
@@ -15,6 +34,7 @@ class TestForms:
             "logo": "  https://example.com/logo.png  ",
             "description": "  A sample description  ",
             "slug": "  test-slug  ",
+            "organization_type": "Federal Government",
         }
         res = client.post("/organization/add", data=data)
 
@@ -37,6 +57,7 @@ class TestForms:
             "logo": "",
             "description": "An org with no logo provided",
             "slug": "no-logo-org",
+            "organization_type": "Federal Government",
         }
         res = client.post("/organization/add", data=data)
 
@@ -55,6 +76,7 @@ class TestForms:
             "logo": "https://example.com/logo.png  ",
             "description": "description  ",
             "slug": "test",
+            "organization_type": "Federal Government",
             "aliases": "first, second",
         }
         res = client.post("/organization/add", data=data)
@@ -75,6 +97,7 @@ class TestForms:
             "logo": "https://example.com/existing.png",
             "description": "Existing",
             "slug": "duplicate-slug",
+            "organization_type": "Federal Government",
         }
 
         interface.add_organization(existing_org)
@@ -84,7 +107,7 @@ class TestForms:
             "logo": "https://example.com/logo.png",
             "description": "Another Org",
             "slug": "duplicate-slug",
-            "organization_type": "",
+            "organization_type": "Federal Government",
         }
 
         res = client.post("/organization/add", data=data, follow_redirects=False)
@@ -537,16 +560,19 @@ class TestForms:
                 "name": "Zebra Agency",
                 "logo": "https://example.com/z.png",
                 "slug": "zebra-agency",
+                "organization_type": "Federal Government",
             },
             {
                 "name": "apple Bureau",
                 "logo": "https://example.com/a.png",
                 "slug": "apple-bureau",
+                "organization_type": "Federal Government",
             },
             {
                 "name": "Mango Department",
                 "logo": "https://example.com/m.png",
                 "slug": "mango-department",
+                "organization_type": "Federal Government",
             },
         ]
         for org in orgs:

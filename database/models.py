@@ -65,7 +65,8 @@ class Organization(Base):
             *ORGANIZATION_TYPE_VALUES,
             name="organization_type_enum",
             create_constraint=True,
-        )
+        ),
+        nullable=False,
     )
 
     code_repo_url = Column(String)
