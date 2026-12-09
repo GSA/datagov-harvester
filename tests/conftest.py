@@ -1,3 +1,4 @@
+# ruff: noqa: E402  (imports below use_worker_database() must stay after it)
 import copy
 import json
 import logging
@@ -19,11 +20,18 @@ from opensearchpy.exceptions import NotFoundError
 from sqlalchemy import text
 from sqlalchemy.orm import scoped_session, sessionmaker
 
+from tests.xdist_db import drop_worker_database, use_worker_database
+
+load_dotenv()
+use_worker_database()
+
+# isort: split
 from app import create_app
 from database.interface import HarvesterDBInterface
 from database.models import HarvestJob, HarvestSource, Locations, Organization, db
 from dcatus_validation.messages import open_json
 from dcatus_validation.schema_paths import DCATUS3_COMPLETE_EXAMPLE
+from harvester import engine as harvester_engine
 from harvester.lib.load_manager import create_future_date
 from harvester.utils.general_utils import dataset_to_hash, sort_dataset
 from search.client import OpenSearchClient
@@ -31,7 +39,6 @@ from search.config import INDEX_NAME
 from search.reader import OpenSearchReader
 from search.writer import OpenSearchWriter
 
-load_dotenv()
 os.environ.setdefault("HARVEST_API_TOKEN", "test-harvest-api-token")
 
 logger = logging.getLogger("pytest.conftest")
@@ -68,6 +75,31 @@ def app() -> Generator[Any, Flask, Any]:
     app = create_app()
     app.config.update({"TESTING": True})
     return app
+
+
+def pytest_sessionfinish(session, exitstatus):
+    # Some modules override the app fixture, so engines are collected from
+    # Flask-SQLAlchemy's per-app registry instead of a single app.
+    for engines in list(db._app_engines.values()):
+        for engine in engines.values():
+            engine.dispose()
+    harvester_engine.dispose()
+    drop_worker_database()
+
+
+@pytest.fixture
+def mock_catalog_download(monkeypatch, tmp_path):
+    """Hand HarvestSource a catalog dict in place of downloading its url."""
+
+    def _serve(catalog: dict) -> None:
+        path = tmp_path / "catalog.json"
+        path.write_text(json.dumps(catalog))
+        monkeypatch.setattr(
+            "harvester.harvest.download_json_to_file",
+            lambda url: (str(path), "utf-8"),
+        )
+
+    return _serve
 
 
 @pytest.fixture(autouse=True)
@@ -107,9 +139,9 @@ def _no_db_interface() -> NonCallableMock:
 DB_INTERFACE_TARGETS = (
     "harvester.harvest.db_interface",
     "harvester.exceptions.db_interface",
-    "harvester.lib.load_manager.interface",
     "app.deps.db",
 )
+LOAD_MANAGER_INTERFACE_TARGET = "harvester.lib.load_manager.interface"
 
 
 def _needs_db(request) -> bool:
@@ -189,16 +221,29 @@ def interface(session) -> HarvesterDBInterface:
     return HarvesterDBInterface(session=session)
 
 
+@pytest.fixture()
+def load_manager_interface(session) -> Generator[HarvesterDBInterface, None, None]:
+    load_manager_session = scoped_session(
+        sessionmaker(bind=session.bind, autoflush=True)
+    )
+    yield HarvesterDBInterface(session=load_manager_session)
+    load_manager_session.remove()
+
+
 @pytest.fixture(autouse=True)
 def default_function_fixture(request, monkeypatch):
     monkeypatch.delenv("ENABLE_LOCAL_DEV_LOGIN", raising=False)
     if _needs_db(request):
         interface = request.getfixturevalue("interface")
+        load_manager_interface = request.getfixturevalue("load_manager_interface")
     else:
-        interface = _no_db_interface()
+        interface = load_manager_interface = _no_db_interface()
     with ExitStack() as stack:
         for target in DB_INTERFACE_TARGETS:
             stack.enter_context(patch(target, interface))
+        stack.enter_context(
+            patch(LOAD_MANAGER_INTERFACE_TARGET, load_manager_interface)
+        )
         yield
 
 

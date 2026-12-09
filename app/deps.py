@@ -123,6 +123,11 @@ def render_block(template_name: str, block_name: str, **context) -> Response:
     Render a specific block from a Jinja template, while using the Flask's
     default environment.
     """
+    html = render_block_html(template_name, block_name, **context)
+    return Response(html, mimetype="text/html; charset=utf-8")
+
+
+def render_block_html(template_name: str, block_name: str, **context) -> str:
     env = current_app.jinja_env
     if not getattr(env, "autoescape", None):
         raise UnsafeTemplateEnvError(
@@ -131,8 +136,7 @@ def render_block(template_name: str, block_name: str, **context) -> Response:
     template = env.get_template(template_name)
 
     block_gen = template.blocks[block_name]
-    html = "".join(block_gen(template.new_context(context)))
-    return Response(html, mimetype="text/html; charset=utf-8")
+    return "".join(block_gen(template.new_context(context)))
 
 
 def valid_id_required(f):

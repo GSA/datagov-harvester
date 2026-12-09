@@ -10,6 +10,7 @@ from flask import Response
 
 from app.constants import SLUG_ERROR_MESSAGE
 from app.deps import UnsafeTemplateEnvError, render_block
+from app.paginate import Pagination
 from harvester.harvest import HarvestSource
 
 # ruff: noqa: F401
@@ -1874,3 +1875,175 @@ class TestQueryParameterValidation:
         data = response.get_json()
         assert "error" in data
         assert "invalid_param" in data["error"]
+
+
+class TestMetricsPagination:
+    @pytest.fixture
+    def paginated_metrics(self, interface, source):
+        for _ in range(25):
+            job = interface.add_harvest_job(
+                {"harvest_source_id": source.id, "status": "complete"}
+            )
+            interface.add_harvest_job_error(
+                {"harvest_job_id": job.id, "message": "error", "type": "Exception"}
+            )
+
+    @staticmethod
+    def current_page(html, section_id):
+        section = html.split(f'id="{section_id}"', 1)[1]
+        match = re.search(r'aria-label="Page (\d+)"\s+aria-current="page"', section)
+        return int(match.group(1))
+
+    @pytest.mark.parametrize(
+        "query, jobs_page, errors_page",
+        [
+            ("", 1, 1),
+            ("?jobs_page=2", 2, 1),
+            ("?errors_page=2", 1, 2),
+            ("?jobs_page=3&errors_page=2", 3, 2),
+        ],
+    )
+    def test_metrics_loads_pages_from_url(
+        self, client, paginated_metrics, query, jobs_page, errors_page
+    ):
+        response = client.get(f"/metrics/{query}")
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert self.current_page(html, "paginated__harvest-jobs") == jobs_page
+        assert self.current_page(html, "paginated__harvest-errors") == errors_page
+
+    @pytest.mark.parametrize("page", ["0", "-1", "abc"])
+    def test_metrics_defaults_invalid_page_to_first(
+        self, client, paginated_metrics, page
+    ):
+        response = client.get(f"/metrics/?jobs_page={page}&errors_page={page}")
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert self.current_page(html, "paginated__harvest-jobs") == 1
+        assert self.current_page(html, "paginated__harvest-errors") == 1
+
+    def test_metrics_clamps_page_beyond_last_to_last(self, client, paginated_metrics):
+        response = client.get("/metrics/?jobs_page=999&errors_page=999")
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert self.current_page(html, "paginated__harvest-jobs") == 3
+        assert self.current_page(html, "paginated__harvest-errors") == 3
+
+    def test_metrics_out_of_range_page_without_data_renders(self, client):
+        response = client.get("/metrics/?jobs_page=999&errors_page=-1")
+
+        assert response.status_code == 200
+        assert b"No harvest jobs found in the last 7 days." in response.data
+
+    def test_metrics_pagination_buttons_have_href_attributes(
+        self, client, paginated_metrics
+    ):
+        response = client.get("/metrics/?errors_page=2")
+
+        html = response.data.decode()
+        assert 'href="/metrics/?errors_page=2&amp;jobs_page=2"' in html
+        assert 'href="/metrics/?errors_page=3"' in html
+
+    def test_metrics_jobs_partial_refreshes_errors_links_out_of_band(
+        self, client, paginated_metrics
+    ):
+        response = client.get(
+            "/metrics/?jobs_page=2",
+            headers={"HX-Request": "true", "HX-Target": "paginated__harvest-jobs"},
+        )
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert '<div id="paginated__harvest-jobs">' in html
+        assert '<div id="paginated__harvest-errors" hx-swap-oob="true">' in html
+        assert 'href="/metrics/?jobs_page=2&amp;errors_page=2"' in html
+
+    def test_metrics_errors_partial_refreshes_jobs_links_out_of_band(
+        self, client, paginated_metrics
+    ):
+        response = client.get(
+            "/metrics/?jobs_page=2&errors_page=2",
+            headers={"HX-Request": "true", "HX-Target": "paginated__harvest-errors"},
+        )
+
+        html = response.data.decode()
+        assert response.status_code == 200
+        assert '<div id="paginated__harvest-errors">' in html
+        assert '<div id="paginated__harvest-jobs" hx-swap-oob="true">' in html
+        assert 'href="/metrics/?jobs_page=1&amp;errors_page=2"' in html
+
+    def test_metrics_jobs_partial_skips_errors_section_without_errors(
+        self, client, interface, source
+    ):
+        for _ in range(15):
+            interface.add_harvest_job(
+                {"harvest_source_id": source.id, "status": "complete"}
+            )
+
+        response = client.get(
+            "/metrics/?jobs_page=2",
+            headers={"HX-Request": "true", "HX-Target": "paginated__harvest-jobs"},
+        )
+
+        assert response.status_code == 200
+        assert "paginated__harvest-errors" not in response.data.decode()
+
+    def test_metrics_history_restore_request_renders_full_page(
+        self, client, paginated_metrics
+    ):
+        response = client.get(
+            "/metrics/?jobs_page=2",
+            headers={"HX-Request": "true", "HX-History-Restore-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert b"Metrics Dashboard" in response.data
+        assert b"Recently completed harvest jobs" in response.data
+
+    def test_metrics_htmx_request_without_target_renders_full_page(
+        self, client, paginated_metrics
+    ):
+        response = client.get("/metrics/?jobs_page=2", headers={"HX-Request": "true"})
+
+        assert response.status_code == 200
+        assert b"Metrics Dashboard" in response.data
+
+
+class TestPaginationArrow:
+    ARROW_TEMPLATE = (
+        "{% from 'components/pagination/pagination_arrow.html' "
+        "import pagination_arrow %}"
+        "{{ pagination_arrow('next', pagination, htmx_vars, push_url=push_url) }}"
+    )
+
+    def render_next_arrow(self, app, push_url):
+        htmx_vars = {
+            "target_div": "#paginated__datasets",
+            "endpoint_url": "/harvest_source/abc",
+            "page_param": "page",
+        }
+        with app.test_request_context("/harvest_source/abc?other=1"):
+            return app.jinja_env.from_string(self.ARROW_TEMPLATE).render(
+                pagination=Pagination(count=100).to_dict(),
+                htmx_vars=htmx_vars,
+                push_url=push_url,
+            )
+
+    def test_arrow_without_push_url_keeps_htmx_only_link(self, app):
+        html = self.render_next_arrow(app, push_url=False)
+
+        assert 'hx-get="/harvest_source/abc?page=2"' in html
+        assert "hx-push-url" not in html
+        assert "hx-swap" not in html
+        assert "href=" not in html.split("<svg")[0]
+
+    def test_arrow_with_push_url_adds_href_and_preserves_args(self, app):
+        html = self.render_next_arrow(app, push_url=True)
+
+        assert 'href="/harvest_source/abc?other=1&amp;page=2"' in html
+        assert 'hx-get="/harvest_source/abc?other=1&amp;page=2"' in html
+        assert 'hx-swap="outerHTML"' in html
+        assert 'hx-push-url="true"' in html

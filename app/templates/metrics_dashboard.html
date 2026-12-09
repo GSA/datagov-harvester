@@ -52,7 +52,7 @@
 
       {% if data.failures %}
       {% block htmx_paginated_errors %}
-      <div id="paginated__harvest-errors">
+      <div id="paginated__harvest-errors"{% if oob %} hx-swap-oob="true"{% endif %}>
           <div class="usa-table-container--scrollable" tabindex="0">
               <table class="usa-table usa-table--striped usa-table--borderless">
                   <caption>Recent failed jobs</caption>
@@ -119,7 +119,7 @@
 
         {% if data.jobs %}
         {% block htmx_paginated_jobs %}
-        <div id="paginated__harvest-jobs">
+        <div id="paginated__harvest-jobs"{% if oob %} hx-swap-oob="true"{% endif %}>
             {% import 'components/job-table/job_table.j2' as job_table %}
             {{ job_table.job_table(data.jobs, "Recent Harvest Jobs") }}
             {% if pagination_jobs.count > data.jobs|length %}
