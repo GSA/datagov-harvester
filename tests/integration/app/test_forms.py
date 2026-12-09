@@ -198,7 +198,10 @@ class TestForms:
         edit_page = client.get(f"/harvest_source/edit/{source_id}")
         assert edit_page.status_code == 200
         soup = BeautifulSoup(edit_page.data, "html.parser")
-        assert soup.select_one("textarea#description").text == "Original description"
+        assert (
+            soup.select_one("textarea#description").text.lstrip("\r\n")
+            == "Original description"
+        )
 
         form_data = {
             "organization_id": organization_data["id"],
