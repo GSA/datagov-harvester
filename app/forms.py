@@ -89,6 +89,9 @@ class HarvestSourceForm(FlaskForm):
         "Organization", choices=[], validators=[DataRequired()]
     )
     name = StringField("Name", validators=[DataRequired()], filters=[strip_filter])
+    description = TextAreaField(
+        "Description", validators=[Optional()], filters=[strip_filter]
+    )
     url = StringField(
         "URL",
         validators=[DataRequired(), URL(require_tld=is_prod)],

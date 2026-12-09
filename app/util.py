@@ -7,6 +7,7 @@ def make_new_source_contract(form):
     return {
         "organization_id": form.organization_id.data,
         "name": form.name.data,
+        "description": form.description.data or None,
         "url": form.url.data,
         "notification_emails": form.notification_emails.data,
         "frequency": form.frequency.data,
