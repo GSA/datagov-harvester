@@ -137,6 +137,9 @@ class TestOrganizationCodeRepoFields:
         authed_page.locator("input#name").fill("Test Org Invalid URL")
         authed_page.locator("input#slug").fill("test-org-invalid-url")
         authed_page.locator("input#logo").fill("https://example.com/logo.png")
+        authed_page.locator("select#organization_type").select_option(
+            "Federal Government"
+        )
         authed_page.locator("input#code_repo_url").fill("ftp://github.com/test")
 
         # Submit form
@@ -160,6 +163,9 @@ class TestOrganizationCodeRepoFields:
         authed_page.locator("input#name").fill("Test Org Conflict")
         authed_page.locator("input#slug").fill("test-org-conflict")
         authed_page.locator("input#logo").fill("https://example.com/logo.png")
+        authed_page.locator("select#organization_type").select_option(
+            "Federal Government"
+        )
         authed_page.locator("input#code_repo_url").fill("https://github.com/test")
 
         # Check the exempt checkbox - use evaluate to click it directly

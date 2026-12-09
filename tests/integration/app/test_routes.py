@@ -436,6 +436,7 @@ class TestAuditLogging:
             "name": "Audit Org",
             "logo": "test_logo.png",
             "slug": "audit-org",
+            "organization_type": "Federal Government",
         }
         caplog.set_level(logging.INFO, logger="harvest_admin")
 
@@ -1207,6 +1208,21 @@ class TestRecordIssueSeverityAPI:
 class TestOrganizationCodeRepoFields:
     """Test cases for code_repo_url and code_repo_exempt fields."""
 
+    def test_add_organization_requires_type(self, app, client, interface):
+        headers = {
+            "X-API-Key": app.config["API_TOKEN"],
+            "Content-Type": "application/json",
+        }
+        response = client.post(
+            "/api/v1/organization/add",
+            json={"name": "Untyped Agency", "slug": "untyped-agency"},
+            headers=headers,
+        )
+
+        assert response.status_code == 422
+        assert "organization_type" in response.get_json()["detail"]
+        assert interface.get_all_organizations() == []
+
     def test_add_organization_with_code_repo_url(self, app, client, interface):
         """Test creating organization with code repository URL."""
         api_token = app.config["API_TOKEN"]
@@ -1218,6 +1234,7 @@ class TestOrganizationCodeRepoFields:
             "name": "Test Agency",
             "slug": "test-agency",
             "code_repo_url": "https://github.com/test-agency",
+            "organization_type": "Federal Government",
         }
         response = client.post("/api/v1/organization/add", json=data, headers=headers)
 
@@ -1241,6 +1258,7 @@ class TestOrganizationCodeRepoFields:
             "name": "Exempt Agency",
             "slug": "exempt-agency",
             "code_repo_exempt": True,
+            "organization_type": "Federal Government",
         }
         response = client.post("/api/v1/organization/add", json=data, headers=headers)
 
@@ -1264,6 +1282,7 @@ class TestOrganizationCodeRepoFields:
             "name": "Test Agency",
             "slug": "test-agency-invalid",
             "code_repo_url": "ftp://github.com/test",
+            "organization_type": "Federal Government",
         }
         response = client.post("/api/v1/organization/add", json=data, headers=headers)
 
@@ -1284,6 +1303,7 @@ class TestOrganizationCodeRepoFields:
             "name": "Test Agency Empty URL",
             "slug": "test-agency-empty",
             "code_repo_url": "",
+            "organization_type": "Federal Government",
         }
         response = client.post("/api/v1/organization/add", json=data, headers=headers)
 
@@ -1303,6 +1323,7 @@ class TestOrganizationCodeRepoFields:
             "slug": "conflicted-agency",
             "code_repo_url": "https://github.com/test",
             "code_repo_exempt": True,
+            "organization_type": "Federal Government",
         }
         response = client.post("/api/v1/organization/add", json=data, headers=headers)
 
@@ -1541,7 +1562,13 @@ class TestOrganizationEditAPIValidation:
         assert interface.get_organization(org["id"]).slug == "a" * 100
 
     def test_slug_of_another_org_is_rejected(self, client, interface, org, headers):
-        other = interface.add_organization({"name": "Other Org", "slug": "other-org"})
+        other = interface.add_organization(
+            {
+                "name": "Other Org",
+                "slug": "other-org",
+                "organization_type": "Federal Government",
+            }
+        )
 
         response = self.edit(client, org["id"], {"slug": "other-org"}, headers)
 
@@ -1566,6 +1593,19 @@ class TestOrganizationEditAPIValidation:
         response = self.edit(
             client, org["id"], {"organization_type": "Not A Real Type"}, headers
         )
+
+        assert response.status_code == 400
+        assert response.get_json()["error"].startswith("organization_type: ")
+        assert (
+            interface.get_organization(org["id"]).organization_type
+            == org["organization_type"]
+        )
+
+    @pytest.mark.parametrize("value", [None, ""])
+    def test_organization_type_cannot_be_cleared(
+        self, client, interface, org, headers, value
+    ):
+        response = self.edit(client, org["id"], {"organization_type": value}, headers)
 
         assert response.status_code == 400
         assert response.get_json()["error"].startswith("organization_type: ")
