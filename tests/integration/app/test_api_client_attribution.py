@@ -549,3 +549,253 @@ class TestConfigLoadedByCreateApp:
 
         assert add(new_instance, "revoked-on-new") == 401
         assert add(old_instance, "still-valid-on-old") == 201
+
+
+class FakeTaskHandler:
+    """Stands in for the Cloud Foundry / local subprocess task runner only.
+
+    LoadManager's own logic and the database stay real; this just records task
+    calls instead of starting `harvester/harvest.py` processes.
+    """
+
+    def __init__(self, tasks=None, start_error=None, list_tasks=True):
+        self.tasks = list(tasks or [])
+        self.start_error = start_error
+        self.list_tasks = list_tasks
+        self.started, self.stopped = [], []
+
+    def start_task(self, command, task_id):
+        if self.start_error:
+            raise self.start_error
+        self.started.append(task_id)
+
+    def stop_task(self, task_guid):
+        self.stopped.append(task_guid)
+
+    def get_all_app_tasks(self, app_guuid=None):
+        return self.tasks if self.list_tasks else None
+
+
+@pytest.fixture
+def task_handler(monkeypatch):
+    from app import deps
+
+    def _install(**kwargs):
+        handler = FakeTaskHandler(**kwargs)
+        monkeypatch.setattr(deps.load_manager, "handler", handler)
+        return handler
+
+    return _install
+
+
+def only_audit(caplog, prefix):
+    lines = audit_lines(caplog, prefix)
+    assert len(lines) == 1, lines
+    return lines[0]
+
+
+@pytest.mark.usefixtures("api_clients")
+class TestHarvestTriggerAudit:
+    def test_successful_trigger_records_client_and_result(
+        self, client, interface_no_jobs, source_data_dcatus, task_handler, audit_log
+    ):
+        handler = task_handler()
+        source_id = source_data_dcatus["id"]
+        res = client.get(
+            f"/api/v1/harvest_source/harvest/{source_id}/harvest",
+            headers={"X-API-Key": CLIENT_A_KEY},
+        )
+        assert res.status_code == 302
+        assert res.location.endswith(f"/harvest_source/{source_id}")
+        assert len(handler.started) == 1
+
+        line = only_audit(audit_log, "Audit trigger harvest_source")
+        assert f"harvest_source_id={source_id}" in line
+        assert "job_type=harvest" in line
+        assert "result=success" in line
+        assert "user=api_client:client-a" in line
+        assert "auth_type=api_client" in line
+
+    def test_failed_start_is_recorded_as_error_without_exception_text(
+        self, client, interface_no_jobs, source_data_dcatus, task_handler, audit_log
+    ):
+        handler = task_handler(start_error=RuntimeError("synthetic-internal-detail"))
+        source_id = source_data_dcatus["id"]
+        res = client.get(
+            f"/api/v1/harvest_source/harvest/{source_id}/force_harvest",
+            headers={"X-API-Key": CLIENT_B_KEY},
+        )
+        # Same redirect as a success: the audit result comes from LoadManager.
+        assert res.status_code == 302
+        assert res.location.endswith(f"/harvest_source/{source_id}")
+        assert handler.started == []
+
+        line = only_audit(audit_log, "Audit trigger harvest_source")
+        assert "result=error" in line
+        assert "job_type=force_harvest" in line
+        assert "user=api_client:client-b" in line
+        assert "synthetic-internal-detail" not in line
+
+    def test_rejected_when_job_already_in_progress(
+        self,
+        client,
+        interface_no_jobs,
+        source_data_dcatus,
+        job_data_dcatus,
+        task_handler,
+        audit_log,
+    ):
+        interface_no_jobs.add_harvest_job({**job_data_dcatus, "status": "in_progress"})
+        handler = task_handler()
+        res = client.get(
+            f"/api/v1/harvest_source/harvest/{source_data_dcatus['id']}/harvest",
+            headers={"X-API-Key": CLIENT_A_KEY},
+        )
+        assert res.status_code == 302
+        assert handler.started == []
+        line = only_audit(audit_log, "Audit trigger harvest_source")
+        assert "result=warning" in line
+        assert "user=api_client:client-a" in line
+
+    def test_rejected_for_archived_source(
+        self, client, interface_no_jobs, source_data_dcatus, task_handler, audit_log
+    ):
+        source_id = source_data_dcatus["id"]
+        res = client.delete(
+            f"/api/v1/harvest_source/{source_id}", headers={"X-API-Key": CLIENT_A_KEY}
+        )
+        assert res.status_code == 200, res.get_json()
+        handler = task_handler()
+        res = client.get(
+            f"/api/v1/harvest_source/harvest/{source_id}/clear",
+            headers={"X-API-Key": CLIENT_B_KEY},
+        )
+        assert res.status_code == 302
+        assert handler.started == []
+        line = only_audit(audit_log, "Audit trigger harvest_source")
+        assert "result=error" in line
+        assert "reason=archived_source" in line
+        assert "user=api_client:client-b" in line
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/v1/harvest_source/harvest/not-a-uuid/harvest",
+            "/api/v1/harvest_source/harvest/"
+            "2f2652de-91df-4c63-8b53-bfced20b276b/delete_everything",
+        ],
+    )
+    def test_invalid_request_is_not_audited(
+        self, client, task_handler, audit_log, path
+    ):
+        task_handler()
+        res = client.get(path, headers={"X-API-Key": CLIENT_A_KEY})
+        assert res.status_code == 404
+        assert audit_lines(audit_log) == []
+
+    def test_unauthenticated_trigger_is_rejected_before_audit(
+        self, client, source_data_dcatus, task_handler, audit_log
+    ):
+        handler = task_handler()
+        res = client.get(
+            f"/api/v1/harvest_source/harvest/{source_data_dcatus['id']}/harvest",
+            headers={"X-API-Key": "not-a-real-key"},
+        )
+        assert res.status_code == 401
+        assert handler.started == []
+        assert audit_lines(audit_log) == []
+
+
+@pytest.mark.usefixtures("api_clients")
+class TestHarvestCancelAudit:
+    @pytest.fixture
+    def running_job(self, interface_no_jobs, job_data_dcatus):
+        return interface_no_jobs.add_harvest_job(
+            {**job_data_dcatus, "status": "in_progress"}
+        )
+
+    def task_for(self, job, state="RUNNING"):
+        return {
+            "guid": "synthetic-task-guid",
+            "name": f"harvest-job-{job.id}-harvest",
+            "state": state,
+        }
+
+    def test_successful_cancel_records_client_and_result(
+        self, client, interface_no_jobs, running_job, task_handler, audit_log
+    ):
+        handler = task_handler(tasks=[self.task_for(running_job)])
+        res = client.post(
+            f"/api/v1/harvest_job/cancel/{running_job.id}",
+            headers={"X-API-Key": CLIENT_B_KEY},
+        )
+        assert res.status_code == 302
+        assert res.location.endswith(f"/harvest_job/{running_job.id}")
+        assert handler.stopped == ["synthetic-task-guid"]
+        # LoadManager may use its own session; re-read the job from the database.
+        interface_no_jobs.db.expire_all()
+        assert interface_no_jobs.get_harvest_job(running_job.id).status == "error"
+
+        line = only_audit(audit_log, "Audit cancel harvest_job")
+        assert f"harvest_job_id={running_job.id}" in line
+        assert "result=success" in line
+        assert "user=api_client:client-b" in line
+        assert "auth_type=api_client" in line
+
+    def test_cancel_with_no_task_is_recorded_as_warning(
+        self, client, running_job, task_handler, audit_log
+    ):
+        handler = task_handler(tasks=[])
+        res = client.post(
+            f"/api/v1/harvest_job/cancel/{running_job.id}",
+            headers={"X-API-Key": CLIENT_A_KEY},
+        )
+        assert res.status_code == 302
+        assert handler.stopped == []
+        line = only_audit(audit_log, "Audit cancel harvest_job")
+        assert "result=warning" in line
+
+    def test_cancel_when_tasks_cannot_be_listed_is_recorded_as_error(
+        self, client, running_job, task_handler, audit_log
+    ):
+        task_handler(list_tasks=False)
+        res = client.post(
+            f"/api/v1/harvest_job/cancel/{running_job.id}",
+            headers={"X-API-Key": CLIENT_A_KEY},
+        )
+        assert res.status_code == 302
+        line = only_audit(audit_log, "Audit cancel harvest_job")
+        assert "result=error" in line
+
+    def test_unexpected_failure_is_recorded_and_still_raised(
+        self, client, running_job, task_handler, monkeypatch, audit_log
+    ):
+        handler = task_handler(tasks=[self.task_for(running_job)])
+
+        def boom(task_guid):
+            raise RuntimeError("synthetic-internal-detail")
+
+        monkeypatch.setattr(handler, "stop_task", boom)
+        with pytest.raises(RuntimeError):
+            client.post(
+                f"/api/v1/harvest_job/cancel/{running_job.id}",
+                headers={"X-API-Key": CLIENT_B_KEY},
+            )
+        line = only_audit(audit_log, "Audit cancel harvest_job")
+        assert "result=error" in line
+        assert "user=api_client:client-b" in line
+        assert "synthetic-internal-detail" not in line
+
+    def test_browser_session_cancel_link_is_attributed_to_session_user(
+        self, client, running_job, task_handler, audit_log
+    ):
+        # The job page's Cancel link uses this API route with the login session.
+        task_handler(tasks=[self.task_for(running_job)])
+        with client.session_transaction() as sess:
+            sess["user"] = "tester@gsa.gov"
+        res = client.get(f"/api/v1/harvest_job/cancel/{running_job.id}")
+        assert res.status_code == 302
+        line = only_audit(audit_log, "Audit cancel harvest_job")
+        assert "user=tester@gsa.gov" in line
+        assert "auth_type=session" in line
+        assert "result=success" in line
