@@ -262,7 +262,13 @@ class TestHarvestSourceArchive:
         # opaque locator timeout rather than naming the real problem.
         expect(authed_page.locator("h1")).to_have_text(cleared_source["name"])
 
-        authed_page.once("dialog", lambda dialog: dialog.accept())
+        dialog_messages = []
+
+        def accept_dialog(dialog):
+            dialog_messages.append(dialog.message)
+            dialog.accept()
+
+        authed_page.once("dialog", accept_dialog)
         authed_page.get_by_role("button", name=re.compile(r"^Archive\b")).click()
 
         expect(authed_page.locator(".usa-alert--success")).to_contain_text(
@@ -270,6 +276,7 @@ class TestHarvestSourceArchive:
         )
 
         _wait_for_source_archived(engine, source_id)
+        assert "permanently deletes all of its harvest records" in dialog_messages[0]
 
         assert _child_row_counts(engine, source_id) == {
             "sources": 1,

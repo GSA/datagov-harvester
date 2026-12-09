@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from flask import Flask
 from jinja2 import FileSystemLoader
 from opensearchpy.exceptions import NotFoundError
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import scoped_session, sessionmaker
 
 from tests.xdist_db import drop_worker_database, use_worker_database
@@ -28,7 +28,16 @@ use_worker_database()
 # isort: split
 from app import create_app
 from database.interface import HarvesterDBInterface
-from database.models import HarvestJob, HarvestSource, Locations, Organization, db
+from database.models import (
+    HarvestJob,
+    HarvestRecord,
+    HarvestRecordCurrentIssue,
+    HarvestRecordError,
+    HarvestSource,
+    Locations,
+    Organization,
+    db,
+)
 from dcatus_validation.messages import open_json
 from dcatus_validation.schema_paths import DCATUS3_COMPLETE_EXAMPLE
 from harvester import engine as harvester_engine
@@ -2158,6 +2167,73 @@ def dataset_payload(
         payload["translated_spatial"] = translated_spatial
 
     return payload
+
+
+@pytest.fixture
+def archivable_source(
+    interface, organization_data, source_data_dcatus, job_data_dcatus
+):
+    """A cleared source: one finished harvest job and one finished clear job,
+    whose record was created then deleted, with linked and unlinked errors."""
+    interface.add_organization(organization_data)
+    source = interface.add_harvest_source(source_data_dcatus)
+    harvest_job = interface.add_harvest_job({**job_data_dcatus, "status": "complete"})
+    clear_job = interface.add_harvest_job(
+        {
+            "harvest_source_id": source.id,
+            "status": "complete",
+            "job_type": "clear",
+            "records_deleted": 1,
+        }
+    )
+    created = interface.add_harvest_record(
+        {
+            "harvest_job_id": harvest_job.id,
+            "harvest_source_id": source.id,
+            "identifier": "archived-record",
+            "source_raw": '{"title": "archived"}',
+            "action": "create",
+            "status": "success",
+            "date_created": datetime(2026, 1, 1),
+        }
+    )
+    interface.add_harvest_record(
+        {
+            "harvest_job_id": clear_job.id,
+            "harvest_source_id": source.id,
+            "identifier": "archived-record",
+            "action": "delete",
+            "status": "success",
+            "date_created": datetime(2026, 1, 2),
+        }
+    )
+    for record_id in (created.id, None):
+        interface.add_harvest_record_error(
+            {
+                "harvest_job_id": harvest_job.id,
+                "harvest_record_id": record_id,
+                "message": "record is invalid",
+                "type": "ValidationException",
+            }
+        )
+    return source
+
+
+def record_rows_for_source(interface, source_id):
+    source_job_ids = select(HarvestJob.id).where(
+        HarvestJob.harvest_source_id == source_id
+    )
+    return {
+        "records": interface.db.query(HarvestRecord)
+        .filter_by(harvest_source_id=source_id)
+        .count(),
+        "record_errors": interface.db.query(HarvestRecordError)
+        .filter(HarvestRecordError.harvest_job_id.in_(source_job_ids))
+        .count(),
+        "current_issues": interface.db.query(HarvestRecordCurrentIssue)
+        .filter_by(harvest_source_id=source_id)
+        .count(),
+    }
 
 
 @pytest.fixture()
