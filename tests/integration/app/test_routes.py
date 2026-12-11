@@ -1454,6 +1454,115 @@ def test_harvest_source_list_search_includes_description(
     assert "data-meta=" in response_text
 
 
+class TestHarvestSourceListFilters:
+    """The harvest source list filters by frequency, schema and source type."""
+
+    SOURCES = [
+        ("Weekly DCAT 3", "weekly", "dcatus3.0", "document"),
+        ("Weekly DCAT 1.1", "weekly", "dcatus1.1: federal", "document"),
+        ("Daily ISO WAF", "daily", "iso19115_2", "waf"),
+        ("Archived weekly DCAT 3", "weekly", "dcatus3.0", "document"),
+    ]
+
+    @pytest.fixture(autouse=True)
+    def sources(self, interface, organization_data):
+        interface.add_organization(organization_data)
+        for i, (name, frequency, schema_type, source_type) in enumerate(self.SOURCES):
+            source = interface.add_harvest_source(
+                {
+                    "name": name,
+                    "notification_emails": ["email@example.com"],
+                    "organization_id": organization_data["id"],
+                    "frequency": frequency,
+                    "url": f"http://localhost/filter-test/{i}.json",
+                    "schema_type": schema_type,
+                    "source_type": source_type,
+                    "notification_frequency": "always",
+                }
+            )
+            if name.startswith("Archived"):
+                interface.archive_harvest_source(source.id, "test@example.com")
+
+    @staticmethod
+    def listed(html):
+        return set(re.findall(r'<a href="/harvest_source/[^"]+">([^<]+)</a>', html))
+
+    @staticmethod
+    def options(html, name):
+        select = re.search(
+            rf'<select[^>]*name="{name}"[^>]*>(.*?)</select>', html, re.S
+        )
+        return re.findall(r">([^<]+)</option>", select.group(1))
+
+    def test_no_filters_counts_every_value(self, client):
+        html = client.get("/harvest_source_list/").data.decode()
+        assert self.listed(html) == {
+            "Weekly DCAT 3",
+            "Weekly DCAT 1.1",
+            "Daily ISO WAF",
+        }
+        assert "<strong>3</strong>" in html
+        assert self.options(html, "frequency") == [
+            "All (3)",
+            "manual (0)",
+            "daily (1)",
+            "weekly (2)",
+            "biweekly (0)",
+            "monthly (0)",
+        ]
+        assert "dcatus3.0 (1)" in self.options(html, "schema_type")
+        assert "waf (1)" in self.options(html, "source_type")
+
+    def test_filter_by_schema_type(self, client):
+        html = client.get("/harvest_source_list/?schema_type=dcatus3.0").data.decode()
+        assert self.listed(html) == {"Weekly DCAT 3"}
+        assert "<strong>1</strong>" in html
+        assert '<option value="dcatus3.0" selected>' in html
+        assert "Clear filters" in html
+
+    def test_counts_follow_the_other_filters(self, client):
+        html = client.get("/harvest_source_list/?frequency=weekly").data.decode()
+        assert self.listed(html) == {"Weekly DCAT 3", "Weekly DCAT 1.1"}
+        # The frequency dropdown ignores its own selection...
+        assert "daily (1)" in self.options(html, "frequency")
+        # ...while the other dropdowns count only weekly sources.
+        schema = self.options(html, "schema_type")
+        assert "All (2)" in schema
+        assert "iso19115_2 (0)" in schema
+        assert "dcatus1.1: federal (1)" in schema
+
+    def test_filters_combine(self, client):
+        html = client.get(
+            "/harvest_source_list/?frequency=weekly&schema_type=dcatus1.1:+federal"
+        ).data.decode()
+        assert self.listed(html) == {"Weekly DCAT 1.1"}
+
+    def test_unknown_values_are_ignored(self, client):
+        response = client.get("/harvest_source_list/?frequency=hourly&source_type=")
+        assert response.status_code == 200
+        html = response.data.decode()
+        assert len(self.listed(html)) == 3
+        assert "Clear filters" not in html
+
+    def test_filters_include_archived_sources_when_shown(self, client):
+        html = client.get(
+            "/harvest_source_list/?show_archived=true&schema_type=dcatus3.0"
+        ).data.decode()
+        assert self.listed(html) == {"Weekly DCAT 3", "Archived weekly DCAT 3"}
+        assert '<input type="hidden" name="show_archived" value="true">' in html
+
+    def test_archived_toggle_keeps_filters(self, client):
+        html = client.get("/harvest_source_list/?schema_type=dcatus3.0").data.decode()
+        assert (
+            "/harvest_source_list/?show_archived=true&amp;schema_type=dcatus3.0" in html
+        )
+
+    def test_schema_type_column(self, client):
+        html = client.get("/harvest_source_list/").data.decode()
+        assert '<th scope="col">Schema type</th>' in html
+        assert '<td data-label="Schema type">iso19115_2</td>' in html
+
+
 class TestOrganizationEditAPIValidation:
     """The edit API validates its input with the same rules as create."""
 

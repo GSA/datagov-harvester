@@ -28,6 +28,33 @@
   min-width: units("mobile");
 }
 
+// Harvest source list: dropdown filters with counts.
+.list-page-filters {
+  align-items: flex-end;
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: units(2);
+
+  .usa-select {
+    font-size: font-size("body", "sm");
+    height: units(6);
+    margin-top: 0;
+  }
+
+  .list-page-filters__submit {
+    font-size: font-size("body", "sm");
+    height: units(6);
+    margin-right: 0;
+    margin-top: 0;
+  }
+
+  .list-page-filters__clear {
+    font-size: font-size("body", "sm");
+    line-height: units(6);
+  }
+}
+
 .list-page-results-header {
   align-items: baseline;
   display: flex;
