@@ -243,3 +243,78 @@ def test_no_dry_run_no_matching_sources(app):
     assert result.exit_code == 0
     assert "Found 0 harvest source(s)" in result.output
     mock_db.add_harvest_job.assert_not_called()
+
+
+def test_dry_run_filters_by_source_name_or_id(app):
+    with patch("app.commands.source.db") as mock_db:
+        mock_db.get_all_harvest_sources.return_value = [
+            make_source("1", "ngdc-paleo", "iso19115_2"),
+            make_source("2", "2020-roads", "iso19115_2"),
+            make_source("3", "untouched", "iso19115_2"),
+        ]
+
+        result = app.test_cli_runner().invoke(
+            args=[
+                "harvest_source",
+                "force_reharvest_sources",
+                "--source",
+                "ngdc-paleo",
+                "--source",
+                "2",
+            ]
+        )
+
+    assert result.exit_code == 0
+    assert "Found 2 harvest source(s) matching 2 named source(s)." in result.output
+    assert "ngdc-paleo" in result.output
+    assert "2020-roads" in result.output
+    assert "untouched" not in result.output
+
+
+def test_unknown_source_fails_before_queuing(app):
+    with patch("app.commands.source.db") as mock_db:
+        mock_db.get_all_harvest_sources.return_value = [
+            make_source("1", "ngdc-paleo", "iso19115_2"),
+        ]
+
+        result = app.test_cli_runner().invoke(
+            args=[
+                "harvest_source",
+                "force_reharvest_sources",
+                "--source",
+                "ngdc-paleo",
+                "--source",
+                "ngdc-typo",
+                "--no-dry-run",
+            ]
+        )
+
+    assert result.exit_code == 1
+    assert "No harvest source found matching: ngdc-typo" in result.output
+    mock_db.enqueue_harvest_job_if_idle.assert_not_called()
+
+
+def test_no_dry_run_queues_only_named_sources(app):
+    with patch("app.commands.source.db") as mock_db:
+        mock_db.get_all_harvest_sources.return_value = [
+            make_source("1", "ngdc-paleo", "iso19115_2"),
+            make_source("2", "untouched", "iso19115_2"),
+        ]
+        queued_job = MagicMock()
+        queued_job.id = "job-1"
+        mock_db.enqueue_harvest_job_if_idle.return_value = (queued_job, None)
+
+        result = app.test_cli_runner().invoke(
+            args=[
+                "harvest_source",
+                "force_reharvest_sources",
+                "--source",
+                "ngdc-paleo",
+                "--no-dry-run",
+            ]
+        )
+
+    assert result.exit_code == 0
+    mock_db.enqueue_harvest_job_if_idle.assert_called_once_with(
+        "1", job_type="force_harvest"
+    )
