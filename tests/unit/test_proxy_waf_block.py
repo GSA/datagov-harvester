@@ -31,3 +31,35 @@ def test_block_does_not_reveal_the_rate_limit_window():
     config = (PROXY / "nginx-malicious.conf").read_text()
 
     assert "Retry-After" not in config
+
+
+def block_page_location(name):
+    config = (PROXY / "nginx-malicious.conf").read_text()
+    start = config.index(f"location = /{name} {{")
+    return config[start : config.index("}", start)]
+
+
+def test_validate_api_block_gets_the_validators_cors_origin():
+    maps = (PROXY / "nginx-maps.conf").read_text()
+
+    assert "map $request_uri $waf_block_cors_origin {" in maps
+    assert '"~^/api(/v1)?/validate(/document)?(\\?|$)"   "*";' in maps
+    assert (
+        "add_header Access-Control-Allow-Origin $waf_block_cors_origin always;"
+        in block_page_location("malicious.json")
+    )
+
+
+def test_other_blocks_get_no_cors_origin():
+    maps = (PROXY / "nginx-maps.conf").read_text()
+    cors_map = maps[maps.index("$waf_block_cors_origin {") :]
+
+    assert 'default                                     "";' in cors_map
+    assert "Access-Control" not in block_page_location("malicious.html")
+
+
+def test_json_block_page_keeps_hsts():
+    assert (
+        'add_header Strict-Transport-Security "max-age=31536000; '
+        'includeSubDomains; preload" always;' in block_page_location("malicious.json")
+    )
