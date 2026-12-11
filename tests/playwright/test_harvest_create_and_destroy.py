@@ -29,6 +29,7 @@ def apage_with_org(apage):
     apage.get_by_role("textbox", name="Slug").fill(org_slug)
     apage.get_by_role("textbox", name="Logo").click()
     apage.get_by_role("textbox", name="Logo").fill("https://example.com/logo.png")
+    apage.locator("select#organization_type").select_option("Federal Government")
     apage.get_by_role("button", name="Submit").click()
     yield apage
     apage.get_by_role("link", name="Organizations").click()
@@ -51,6 +52,7 @@ class TestHarvestCreateAndDestroy:
         apage.get_by_role("textbox", name="Slug").fill(org_slug)
         apage.get_by_role("textbox", name="Logo").click()
         apage.get_by_role("textbox", name="Logo").fill("https://example.com/logo.png")
+        apage.locator("select#organization_type").select_option("Federal Government")
         apage.get_by_role("button", name="Submit").click()
         expect(apage.locator(".usa-alert--success")).to_contain_text(
             ["Added new organization"]

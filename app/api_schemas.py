@@ -121,7 +121,7 @@ class OrgCreate(Schema):
         # apispec would publish SLUG_REGEX, which JavaScript can't read
         metadata={"pattern": SLUG_OPENAPI_PATTERN},
     )
-    organization_type = Enum(ORGANIZATION_TYPE_ENUM)
+    organization_type = Enum(ORGANIZATION_TYPE_ENUM, required=True)
     aliases = List(String())
     code_repo_url = String()
     code_repo_exempt = Boolean()

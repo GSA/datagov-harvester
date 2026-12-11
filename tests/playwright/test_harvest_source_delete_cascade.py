@@ -106,12 +106,14 @@ def cleared_source(engine):
     with engine.begin() as conn:
         conn.execute(
             text(
-                "INSERT INTO organization (id, name, slug) VALUES (:id, :name, :slug)"
+                "INSERT INTO organization (id, name, slug, organization_type) "
+                "VALUES (:id, :name, :slug, :organization_type)"
             ),
             {
                 "id": org_id,
                 "name": f"Cascade Org {suffix}",
                 "slug": f"cascade-{suffix}",
+                "organization_type": "Federal Government",
             },
         )
         conn.execute(
