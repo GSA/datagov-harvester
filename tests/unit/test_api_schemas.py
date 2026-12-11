@@ -2,7 +2,7 @@ import pytest
 from marshmallow import ValidationError
 from sqlalchemy.dialects import postgresql
 
-from app.api_schemas import OrgCreate, OrgUpdate
+from app.api_schemas import JobCreate, OrgCreate, OrgUpdate
 from app.constants import SLUG_ERROR_MESSAGE
 from database.models import Organization
 
@@ -107,3 +107,27 @@ def test_slug_with_trailing_newline_is_rejected(schema):
     with pytest.raises(ValidationError) as excinfo:
         schema().load({"name": "GSA", "slug": "gsa\n"})
     assert excinfo.value.messages == {"slug": [SLUG_ERROR_MESSAGE]}
+
+
+class TestJobCreate:
+    """Tests for the harvest job create schema."""
+
+    @pytest.mark.parametrize(
+        "job_type", ["harvest", "force_harvest", "clear", "validate"]
+    )
+    def test_known_job_types_load(self, job_type):
+        loaded = JobCreate().load(
+            {"harvest_source_id": "source", "status": "new", "job_type": job_type}
+        )
+        assert loaded["job_type"] == job_type
+
+    def test_unknown_job_type_is_rejected(self):
+        """A job type the harvester doesn't know, such as force-harvest, is refused."""
+        with pytest.raises(ValidationError):
+            JobCreate().load(
+                {
+                    "harvest_source_id": "source",
+                    "status": "new",
+                    "job_type": "force-harvest",
+                }
+            )
