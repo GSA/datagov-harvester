@@ -55,9 +55,8 @@ class TestHarvestCreateAndDestroy:
         expect(apage.locator(".usa-alert--success")).to_contain_text(
             ["Added new organization"]
         )
+        expect(apage.get_by_role("heading", name=org_name, level=1)).to_be_visible()
 
-        apage.get_by_role("link", name="Organizations").click()
-        apage.get_by_role("link", name=org_name).click()
         apage.once("dialog", lambda dialog: dialog.accept())
         apage.get_by_role(
             "button", name=re.compile(r"^Delete\b", re.IGNORECASE)

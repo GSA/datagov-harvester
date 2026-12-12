@@ -31,21 +31,21 @@ def add_organization():
         new_org = make_new_org_contract(form)
 
         org = deps.db.add_organization(new_org)
-        if org:
-            _log_mutation("create", "organization", org.id, organization_slug=org.slug)
-            flash(f"Added new organization with ID: {org.id}", "success")
-            # Show warning if both URL and exempt flag are set
-            if form.has_conflict():
-                flash(
-                    (
-                        "Warning: Organization has both a repository URL "
-                        "and an exemption flag set."
-                    ),
-                    "warning",
-                )
-        else:
+        if org is None:
             flash("Failed to add organization.", "error")
-        return redirect(url_for("main.organization_list"))
+            return redirect(url_for("main.add_organization"))
+        _log_mutation("create", "organization", org.id, organization_slug=org.slug)
+        flash(f"Added new organization with ID: {org.id}", "success")
+        # Show warning if both URL and exempt flag are set
+        if form.has_conflict():
+            flash(
+                (
+                    "Warning: Organization has both a repository URL "
+                    "and an exemption flag set."
+                ),
+                "warning",
+            )
+        return redirect(url_for("main.view_organization", org_identifier=org.id))
     elif form.errors:
         # Flash individual error messages
         for field, errors in form.errors.items():

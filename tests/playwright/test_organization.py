@@ -168,14 +168,13 @@ class TestOrganizationCodeRepoFields:
         # Submit form
         authed_page.get_by_role("button", name="Submit").click()
 
-        # Should redirect to organization list (form submitted successfully)
-        expect(authed_page).to_have_url("/organization_list/")
+        expect(authed_page).to_have_url(re.compile(r"/organization/[0-9a-f-]{36}$"))
 
         # Should show a warning flash message
         expect(
-            authed_page.locator(".usa-alert--warning").filter(
-                has_text="both a repository URL and an exemption"
-            )
+            authed_page.get_by_role("region", name="Notifications")
+            .locator(".usa-alert--warning")
+            .filter(has_text="both a repository URL and an exemption")
         ).to_be_visible()
 
     def test_edit_form_has_code_repo_fields(self, apage):
