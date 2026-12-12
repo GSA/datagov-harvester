@@ -1,17 +1,9 @@
-"""Archiving a "cleared" harvest source must preserve its child rows.
+"""Archiving a "cleared" harvest source from the UI must purge its record data.
 
 The other archive tests cover a source with no records at all, or the 409
 refusal when a source still has live records. This test verifies that
-`archive_harvest_source` correctly marks a cleared source as archived while
-preserving all harvest_record and harvest_record_error rows in the table.
-
-UI archive schedules a CF/local background task and returns immediately with a
-"may take some time" flash; this test waits for the archive to finish in the
-app database before asserting the source is marked archived and child rows remain.
-
-The fixture seeds a dataset as well as records. Datasets ensure that the archive
-operation correctly preserves all related data: `dataset.harvest_source_id` points
-to the archived source, and all job/record history remains accessible.
+archiving a cleared source deletes all of its harvest_record and
+harvest_record_error rows while keeping the source and its job.
 
 Rows are committed on their own connection because the app under test is a
 separate process; the shared `session` fixture rolls back, so anything seeded
@@ -91,7 +83,7 @@ def engine():
 
 @pytest.fixture()
 def cleared_source(engine):
-    """A source whose records were all cleared, with errors and a dataset.
+    """A source whose records were all cleared, with record errors.
 
     Every record's latest action is "delete", so the UI's record count reports
     zero and the Archive button is allowed through.
@@ -101,7 +93,6 @@ def cleared_source(engine):
     job_id = str(uuid.uuid4())
     suffix = source_id[:8]
     source_name = f"Cascade Source {suffix}"
-    record_ids: list[str] = []
 
     with engine.begin() as conn:
         conn.execute(
@@ -141,7 +132,6 @@ def cleared_source(engine):
 
         for index in range(RECORD_COUNT):
             record_id = str(uuid.uuid4())
-            record_ids.append(record_id)
             conn.execute(
                 text("""
                     INSERT INTO harvest_record (
@@ -175,26 +165,6 @@ def cleared_source(engine):
                     "job_id": job_id,
                 },
             )
-
-        # dataset.harvest_source_id / .harvest_record_id are NOT NULL, so this
-        # row is what catches a missing passive_deletes on the backref.
-        conn.execute(
-            text("""
-                INSERT INTO dataset (
-                    id, slug, dcat, organization_id, harvest_source_id,
-                    harvest_record_id, popularity
-                ) VALUES (
-                    :id, :slug, '{}', :org_id, :source_id, :record_id, 0
-                )
-            """),
-            {
-                "id": str(uuid.uuid4()),
-                "slug": f"cascade-dataset-{suffix}",
-                "org_id": org_id,
-                "source_id": source_id,
-                "record_id": record_ids[0],
-            },
-        )
 
     yield {"source_id": source_id, "org_id": org_id, "name": source_name}
 
@@ -257,9 +227,8 @@ def _child_row_counts(engine, source_id):
                 text("""
                     SELECT count(*)
                     FROM harvest_record_error error
-                    JOIN harvest_record record
-                        ON error.harvest_record_id = record.id
-                    WHERE record.harvest_source_id = :id
+                    JOIN harvest_job job ON error.harvest_job_id = job.id
+                    WHERE job.harvest_source_id = :id
                 """),
                 {"id": source_id},
             ).scalar(),
@@ -271,7 +240,7 @@ def _child_row_counts(engine, source_id):
 
 
 class TestHarvestSourceArchive:
-    def test_archive_cleared_source_preserves_children(
+    def test_archive_cleared_source_purges_records(
         self, authed_page, engine, cleared_source
     ):
         source_id = cleared_source["source_id"]
@@ -282,7 +251,7 @@ class TestHarvestSourceArchive:
             "jobs": 1,
             "records": RECORD_COUNT,
             "record_errors": RECORD_COUNT,
-            "datasets": 1,
+            "datasets": 0,
         }
 
         authed_page.goto(f"/harvest_source/{source_id}")
@@ -293,7 +262,13 @@ class TestHarvestSourceArchive:
         # opaque locator timeout rather than naming the real problem.
         expect(authed_page.locator("h1")).to_have_text(cleared_source["name"])
 
-        authed_page.once("dialog", lambda dialog: dialog.accept())
+        dialog_messages = []
+
+        def accept_dialog(dialog):
+            dialog_messages.append(dialog.message)
+            dialog.accept()
+
+        authed_page.once("dialog", accept_dialog)
         authed_page.get_by_role("button", name=re.compile(r"^Archive\b")).click()
 
         expect(authed_page.locator(".usa-alert--success")).to_contain_text(
@@ -301,12 +276,12 @@ class TestHarvestSourceArchive:
         )
 
         _wait_for_source_archived(engine, source_id)
+        assert "permanently deletes all of its harvest records" in dialog_messages[0]
 
-        # After archiving, source is marked archived but related records remain
         assert _child_row_counts(engine, source_id) == {
             "sources": 1,
             "jobs": 1,
-            "records": RECORD_COUNT,
-            "record_errors": RECORD_COUNT,
-            "datasets": 1,
+            "records": 0,
+            "record_errors": 0,
+            "datasets": 0,
         }

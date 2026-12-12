@@ -1439,6 +1439,23 @@ def test_harvest_source_detail_displays_description(
     assert "Detailed source description" in response_text
 
 
+def test_archived_source_page_states_records_removed(
+    client, interface, organization_data, source_data_dcatus
+):
+    interface.add_organization(organization_data)
+    source = interface.add_harvest_source(source_data_dcatus)
+    _, status = interface.archive_harvest_source(source.id, "test@example.com")
+    assert status == 200
+
+    response = client.get(f"/harvest_source/{source.id}")
+
+    assert response.status_code == 200
+    assert (
+        "Harvest records and record errors have been permanently removed"
+        in response.data.decode()
+    )
+
+
 def test_harvest_source_list_search_includes_description(
     client, interface, organization_data, source_data_dcatus
 ):

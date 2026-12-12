@@ -28,7 +28,7 @@ def cli_list_harvest_source():
 @source.cli.command("delete")
 @click.argument("id")
 def cli_remove_harvest_source(id):
-    """Archive a harvest source by ID (soft delete)."""
+    """Archive a harvest source by ID, permanently removing its harvest records."""
     user_email = "cli-user"
     message, status = db.archive_harvest_source(id, user_email)
     print(message)
