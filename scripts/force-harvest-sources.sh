@@ -88,7 +88,7 @@ while IFS= read -r id; do
         '{
             harvest_source_id: $id,
             status: "new",
-            job_type: "force-harvest",
+            job_type: "force_harvest",
             date_created: $timestamp
         }')
 
