@@ -15,10 +15,6 @@ jobs:
   test:
     name: Playwright
     environment: development
-    env:
-        CF_SERVICE_USER: ${{secrets.CF_SERVICE_USER}}
-        CF_SERVICE_AUTH: ${{secrets.CF_SERVICE_AUTH}}
-        HARVEST_RUNNER_APP_GUID: ${{secrets.HARVEST_RUNNER_APP_GUID}}
     timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
@@ -66,8 +62,16 @@ jobs:
         tags: datagov-harvester-app
         cache-from: type=gha
         cache-to: type=gha,mode=max
+    # Start the app without CF credentials so jobs run as local subprocesses
+    # against the local db instead of as tasks on the cloud.gov runner.
+    - name: Start app
+      run: make re-up
     - name: Run E2E tests
-      run: make test-e2e-ci
+      env:
+        CF_SERVICE_USER: ${{secrets.CF_SERVICE_USER}}
+        CF_SERVICE_AUTH: ${{secrets.CF_SERVICE_AUTH}}
+        HARVEST_RUNNER_APP_GUID: ${{secrets.HARVEST_RUNNER_APP_GUID}}
+      run: make test-playwright test-functional
     - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:

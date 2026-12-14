@@ -1,4 +1,5 @@
 import os
+import time
 import uuid
 
 import pytest
@@ -94,8 +95,16 @@ class TestHarvestAPICreateAndDestroy:
                 "Content-Type": "application/json",
             },
         )
-        assert res.status == 200
-        assert (
-            res.json()["message"]
-            == f"Archived harvest source with ID:{source_id} successfully"
-        )
+        assert res.status == 202
+        assert res.json()["message"].startswith("Archive job ")
+
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            res = apage.request.get(
+                "/api/v1/harvest_sources/", params={"facets": f"id eq {source_id}"}
+            )
+            if res.json()[0]["is_archived"]:
+                break
+            time.sleep(0.25)
+        else:
+            raise AssertionError(f"Harvest source {source_id} was not archived in 60s")
