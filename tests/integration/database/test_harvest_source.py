@@ -1,9 +1,21 @@
 import uuid
+from unittest.mock import patch
 
+import pytest
 from sqlalchemy import event, text
 
-from database.models import Dataset, HarvestRecord
-from tests.conftest import create_record_for_dataset, dataset_payload
+from database.models import (
+    Dataset,
+    HarvestJob,
+    HarvestJobError,
+    HarvestRecord,
+)
+from shared.constants import RECORD_STATUS_VALUES, RECORD_TYPE_VALUES
+from tests.conftest import (
+    create_record_for_dataset,
+    dataset_payload,
+    record_rows_for_source,
+)
 
 
 def test_add_harvest_source(interface, organization_data, source_data_dcatus):
@@ -141,6 +153,7 @@ def test_delete_harvest_source(
     job_data_2 = job_data_dcatus.copy()
     job_data_2["id"] = str(uuid.uuid4())
     job_data_2["harvest_source_id"] = source_2.id
+    job_data_2["status"] = "complete"
     interface.add_harvest_job(job_data_2)
 
     record_data_dcatus[0]["id"] = str(uuid.uuid4())
@@ -172,118 +185,140 @@ def test_delete_harvest_source(
     assert archived_source.is_archived is True
 
 
-def test_delete_harvest_source_does_not_load_children(
+def test_archive_harvest_source_purges_records_in_bulk(
     interface,
     organization_data,
     source_data_dcatus,
     job_data_dcatus,
 ):
-    """Deleting a source must not load or delete child rows one at a time.
+    """Archive must purge records with set-based DELETEs, never row by row.
 
-    Regression test for an OOM: with passive_deletes=False SQLAlchemy pulled every
-    harvest_record (including source_raw) into memory and emitted one DELETE per
-    row, killing the web worker on large sources. Postgres now does the cascade.
+    Loading every harvest_record (including source_raw) into memory, or
+    emitting one DELETE per row, OOMs the web worker on large sources.
     """
     interface.add_organization(organization_data)
     source = interface.add_harvest_source(source_data_dcatus)
-    job_data_dcatus["harvest_source_id"] = source.id
-    interface.add_harvest_job(job_data_dcatus)
+    interface.add_harvest_job({**job_data_dcatus, "status": "complete"})
 
     for i in range(50):
-        interface.add_harvest_record(
+        record = interface.add_harvest_record(
             {
                 "identifier": f"bulk-delete-{i}",
                 "harvest_job_id": job_data_dcatus["id"],
                 "harvest_source_id": source.id,
-                "action": "delete",  # so the 409 guard allows the delete
+                "action": "delete",
                 "status": "success",
                 "source_raw": "x" * 1000,
             }
         )
-
-    assert (
-        interface.db.query(HarvestRecord).filter_by(harvest_source_id=source.id).count()
-        == 50
-    )
+        interface.add_harvest_record_error(
+            {
+                "harvest_job_id": job_data_dcatus["id"],
+                "harvest_record_id": record.id,
+                "message": "record is invalid",
+                "type": "ValidationException",
+            }
+        )
+    interface.db.expire_all()
 
     statements = []
 
     def record_statement(conn, cursor, statement, params, context, executemany):
-        statements.append(" ".join(statement.split()))
+        statements.append((" ".join(statement.split()).upper(), executemany))
 
     engine = interface.db.get_bind()
     event.listen(engine, "before_cursor_execute", record_statement)
     try:
-        message, status = interface.archive_harvest_source(
-            source.id, "test@example.com"
+        _, status = interface.archive_harvest_source(source.id, "test@example.com")
+    finally:
+        event.remove(engine, "before_cursor_execute", record_statement)
+
+    assert status == 200
+    record_deletes = [
+        (s, many)
+        for s, many in statements
+        if s.startswith("DELETE FROM HARVEST_RECORD ")
+    ]
+    error_deletes = [
+        (s, many)
+        for s, many in statements
+        if s.startswith("DELETE FROM HARVEST_RECORD_ERROR ")
+    ]
+    assert len(record_deletes) == 1
+    assert len(error_deletes) == 1
+    assert not any(many for _, many in record_deletes + error_deletes)
+    assert not any(
+        s.startswith("SELECT") and "HARVEST_RECORD.SOURCE_RAW" in s
+        for s, _ in statements
+    ), "archive loaded record payloads into memory"
+    assert not any(s.startswith("DELETE FROM HARVEST_JOB") for s, _ in statements)
+    assert record_rows_for_source(interface, source.id) == {
+        "records": 0,
+        "record_errors": 0,
+        "current_issues": 0,
+    }
+
+
+def test_archive_harvest_source_locks_source_row(interface, archivable_source):
+    statements = []
+
+    def record_statement(conn, cursor, statement, params, context, executemany):
+        statements.append(" ".join(statement.split()).upper())
+
+    engine = interface.db.get_bind()
+    event.listen(engine, "before_cursor_execute", record_statement)
+    try:
+        _, status = interface.archive_harvest_source(
+            archivable_source.id, "test@example.com"
         )
     finally:
         event.remove(engine, "before_cursor_execute", record_statement)
 
     assert status == 200
-
-    # Match on the statement text, not the statement count. SQLAlchemy batches
-    # its per-row deletes into a single executemany, so counting would pass even
-    # in the broken configuration this test exists to catch.
-    child_deletes = [
-        s
-        for s in statements
-        if s.upper().startswith("DELETE FROM HARVEST_RECORD")
-        or s.upper().startswith("DELETE FROM HARVEST_JOB")
-    ]
-    assert child_deletes == [], f"expected DB-side cascade, got: {child_deletes}"
-
-    interface.db.expire_all()
-    archived_source = interface.get_harvest_source(source.id)
-    assert archived_source is not None
-    assert archived_source.is_archived is True
-    assert (
-        interface.db.query(HarvestRecord).filter_by(harvest_source_id=source.id).count()
-        == 50
+    lock_index = next(
+        i
+        for i, s in enumerate(statements)
+        if s.startswith("SELECT") and "FROM HARVEST_SOURCE" in s and "FOR UPDATE" in s
     )
+    first_delete = next(
+        i for i, s in enumerate(statements) if s.startswith("DELETE FROM")
+    )
+    assert lock_index < first_delete
 
 
-def test_delete_harvest_source_with_datasets(
+def test_archive_harvest_source_with_datasets_is_refused_and_keeps_them(
     interface,
     organization_data,
     source_data_dcatus,
     job_data_dcatus,
 ):
-    """A source that has dataset rows must archive cleanly.
-
-    Now archives the source instead of deleting it. The source and its
-    datasets remain in the database but the source is marked as archived.
-    """
+    """dataset.harvest_record_id cascades, so purging records would silently
+    delete datasets that Clear failed to remove (and leave them in search)."""
     record = create_record_for_dataset(
         interface,
         organization_data,
         source_data_dcatus,
-        job_data_dcatus,
+        {**job_data_dcatus, "status": "complete"},
         identifier="delete-source-with-dataset",
     )
-    slug = "delete-source-with-dataset"
     interface.insert_dataset(
-        dataset_payload(slug, record, organization_data, source_data_dcatus)
+        dataset_payload(
+            "delete-source-with-dataset", record, organization_data, source_data_dcatus
+        )
     )
-
-    source_id = source_data_dcatus["id"]
-    assert (
-        interface.db.query(Dataset).filter_by(harvest_source_id=source_id).count() == 1
-    )
-
-    # latest record action is "create", so clear it first to pass the 409 guard
     interface.update_harvest_record(record.id, {"action": "delete"})
+    source_id = source_data_dcatus["id"]
 
     message, status = interface.archive_harvest_source(source_id, "test@example.com")
-    assert status == 200
 
+    assert status == 409
+    assert message == "Failed: 1 datasets in the Harvest source, please clear it first."
     interface.db.expire_all()
-    archived_source = interface.get_harvest_source(source_id)
-    assert archived_source is not None
-    assert archived_source.is_archived is True
+    assert interface.get_harvest_source(source_id).is_archived is False
     assert (
         interface.db.query(Dataset).filter_by(harvest_source_id=source_id).count() == 1
     )
+    assert record_rows_for_source(interface, source_id)["records"] == 1
 
 
 def test_harvest_fk_delete_actions(interface):
@@ -574,65 +609,300 @@ def test_archive_harvest_source_has_records(
     assert "records in the Harvest source" in message
 
 
-def test_archive_harvest_source_preserves_jobs(
-    interface, organization_data, source_data_dcatus, job_data_dcatus
-):
-    """Test archiving preserves all associated harvest jobs."""
-    from database.models import HarvestJob
+def test_archive_harvest_source_removes_records(interface, archivable_source):
+    assert record_rows_for_source(interface, archivable_source.id)["records"] == 2
 
-    interface.add_organization(organization_data)
-    del source_data_dcatus["id"]
-    source_data_dcatus["url"] = "https://example.com/archive-preserves-jobs"
-    source = interface.add_harvest_source(source_data_dcatus)
-
-    job_data_dcatus["harvest_source_id"] = source.id
-    del job_data_dcatus["id"]
-    job = interface.add_harvest_job(job_data_dcatus)
-
-    job_id = job.id
-
-    message, status = interface.archive_harvest_source(source.id, "test@example.com")
-
-    assert status == 200
-
-    job_after = interface.db.get(HarvestJob, job_id)
-    assert job_after is not None
-    assert job_after.harvest_source_id == source.id
-
-
-def test_archive_harvest_source_preserves_errors(
-    interface, organization_data, source_data_dcatus, job_data_dcatus
-):
-    """Test archiving preserves all associated errors."""
-    import uuid
-
-    from database.models import HarvestJobError
-
-    interface.add_organization(organization_data)
-    del source_data_dcatus["id"]
-    source_data_dcatus["url"] = "https://example.com/archive-preserves-errors"
-    source = interface.add_harvest_source(source_data_dcatus)
-
-    job_data_dcatus["harvest_source_id"] = source.id
-    del job_data_dcatus["id"]
-    job = interface.add_harvest_job(job_data_dcatus)
-
-    error = HarvestJobError(
-        id=str(uuid.uuid4()),
-        harvest_job_id=job.id,
-        type="connection_error",
-        message="Test error",
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
     )
-    interface.db.add(error)
-    interface.db.commit()
-    error_id = error.id
-
-    message, status = interface.archive_harvest_source(source.id, "test@example.com")
 
     assert status == 200
+    assert record_rows_for_source(interface, archivable_source.id)["records"] == 0
 
-    error_after = interface.db.get(HarvestJobError, error_id)
-    assert error_after is not None
+
+def test_archive_harvest_source_removes_record_errors_and_current_issues(
+    interface, archivable_source
+):
+    before = record_rows_for_source(interface, archivable_source.id)
+    assert before["record_errors"] == 2
+    assert before["current_issues"] >= 1
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    after = record_rows_for_source(interface, archivable_source.id)
+    assert after["record_errors"] == 0
+    assert after["current_issues"] == 0
+
+
+def test_archive_harvest_source_keeps_job_summary_counts(
+    interface, archivable_source, job_data_dcatus
+):
+    counts = (
+        "records_total",
+        "records_added",
+        "records_updated",
+        "records_deleted",
+        "records_errored",
+        "records_ignored",
+    )
+    expected = {name: job_data_dcatus[name] for name in counts}
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    interface.db.expire_all()
+    assert (
+        interface.db.query(HarvestJob)
+        .filter_by(harvest_source_id=archivable_source.id)
+        .count()
+        == 2
+    )
+    job = interface.db.get(HarvestJob, job_data_dcatus["id"])
+    assert {name: getattr(job, name) for name in counts} == expected
+
+
+def test_archive_harvest_source_keeps_job_errors(
+    interface, archivable_source, job_data_dcatus
+):
+    error = interface.add_harvest_job_error(
+        {
+            "harvest_job_id": job_data_dcatus["id"],
+            "type": "ExtractExternalException",
+            "message": "connection refused",
+        }
+    )
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    assert interface.db.get(HarvestJobError, error.id) is not None
+
+
+def test_archive_harvest_source_leaves_other_sources_records(
+    interface,
+    archivable_source,
+    source_data_dcatus_2,
+    job_data_dcatus_2,
+    record_data_dcatus_2,
+):
+    interface.add_harvest_source(source_data_dcatus_2)
+    interface.add_harvest_job({**job_data_dcatus_2, "status": "complete"})
+    other_record = interface.add_harvest_record(
+        {**record_data_dcatus_2[0], "action": "delete"}
+    )
+    interface.add_harvest_record_error(
+        {
+            "harvest_job_id": job_data_dcatus_2["id"],
+            "harvest_record_id": other_record.id,
+            "message": "record is invalid",
+            "type": "ValidationException",
+        }
+    )
+    other_before = record_rows_for_source(interface, source_data_dcatus_2["id"])
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    assert record_rows_for_source(interface, source_data_dcatus_2["id"]) == other_before
+
+
+def test_can_archive_harvest_source_refuses_remaining_datasets(
+    interface, archivable_source, organization_data
+):
+    deleted_record = (
+        interface.db.query(HarvestRecord)
+        .filter_by(harvest_source_id=archivable_source.id, action="create")
+        .one()
+    )
+    interface.insert_dataset(
+        dataset_payload(
+            "dataset-left-after-clear",
+            deleted_record,
+            organization_data,
+            archivable_source,
+        )
+    )
+
+    ok, message, status = interface.can_archive_harvest_source(archivable_source.id)
+
+    assert ok is False
+    assert status == 409
+    assert "please clear it first" in message
+
+
+@pytest.mark.parametrize("job_status", ["new", "in_progress"])
+def test_can_archive_harvest_source_refuses_active_job(
+    interface, archivable_source, job_status
+):
+    interface.add_harvest_job(
+        {"harvest_source_id": archivable_source.id, "status": job_status}
+    )
+    before = record_rows_for_source(interface, archivable_source.id)
+
+    message, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 409
+    assert message == (
+        "Failed: the Harvest source has a queued or running job, "
+        "wait for it to finish."
+    )
+    interface.db.refresh(archivable_source)
+    assert archivable_source.is_archived is False
+    assert archivable_source.archived_at is None
+    assert record_rows_for_source(interface, archivable_source.id) == before
+
+
+@pytest.mark.parametrize("job_status", ["complete", "error"])
+def test_can_archive_harvest_source_allows_finished_jobs(
+    interface, archivable_source, job_status
+):
+    interface.add_harvest_job(
+        {"harvest_source_id": archivable_source.id, "status": job_status}
+    )
+
+    assert interface.can_archive_harvest_source(archivable_source.id) == (
+        True,
+        None,
+        200,
+    )
+
+
+def test_can_archive_harvest_source_ignores_other_sources(
+    interface,
+    archivable_source,
+    organization_data,
+    source_data_dcatus_2,
+    job_data_dcatus_2,
+):
+    other_source = interface.add_harvest_source(source_data_dcatus_2)
+    interface.add_harvest_job({**job_data_dcatus_2, "status": "in_progress"})
+    other_record = interface.add_harvest_record(
+        {
+            "harvest_job_id": job_data_dcatus_2["id"],
+            "harvest_source_id": other_source.id,
+            "identifier": "other-live-record",
+            "action": "create",
+            "status": "success",
+        }
+    )
+    interface.insert_dataset(
+        dataset_payload(
+            "other-source-dataset", other_record, organization_data, other_source
+        )
+    )
+
+    assert interface.can_archive_harvest_source(archivable_source.id) == (
+        True,
+        None,
+        200,
+    )
+
+
+def test_archive_harvest_source_with_live_records_keeps_record_data(
+    interface, archivable_source, job_data_dcatus
+):
+    interface.add_harvest_record(
+        {
+            "harvest_job_id": job_data_dcatus["id"],
+            "harvest_source_id": archivable_source.id,
+            "identifier": "still-live-record",
+            "action": "create",
+            "status": "success",
+        }
+    )
+    before = record_rows_for_source(interface, archivable_source.id)
+
+    message, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 409
+    assert "please clear it first" in message
+    assert record_rows_for_source(interface, archivable_source.id) == before
+
+
+def test_archive_harvest_source_removes_every_record_type_and_status(
+    interface, archivable_source, job_data_dcatus
+):
+    for record_type in RECORD_TYPE_VALUES:
+        for record_status in RECORD_STATUS_VALUES:
+            interface.add_harvest_record(
+                {
+                    "harvest_job_id": job_data_dcatus["id"],
+                    "harvest_source_id": archivable_source.id,
+                    "identifier": f"{record_type}-{record_status}",
+                    "record_type": record_type,
+                    "action": "delete",
+                    "status": record_status,
+                    "source_raw": "{}",
+                    "source_transform": {"title": "transformed"},
+                }
+            )
+
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 200
+    assert record_rows_for_source(interface, archivable_source.id)["records"] == 0
+
+
+def test_archive_harvest_source_sets_archive_fields_after_purge(
+    interface, archivable_source
+):
+    _, status = interface.archive_harvest_source(
+        archivable_source.id, "archiver@gsa.gov"
+    )
+
+    assert status == 200
+    interface.db.refresh(archivable_source)
+    assert archivable_source.is_archived is True
+    assert archivable_source.is_locked is True
+    assert archivable_source.archived_by == "archiver@gsa.gov"
+    assert archivable_source.archived_at is not None
+
+
+def test_archive_harvest_source_rolls_back_and_reraises_on_failure(
+    interface, archivable_source
+):
+    with (
+        patch.object(interface.db, "commit", side_effect=RuntimeError("db down")),
+        patch.object(interface.db, "rollback") as rollback,
+    ):
+        with pytest.raises(RuntimeError, match="db down"):
+            interface.archive_harvest_source(archivable_source.id, "test@example.com")
+
+    rollback.assert_called_once_with()
+
+
+def test_unarchive_purged_source_keeps_jobs_without_records(
+    interface, archivable_source
+):
+    interface.archive_harvest_source(archivable_source.id, "test@example.com")
+
+    message, status = interface.unarchive_harvest_source(archivable_source.id)
+
+    assert status == 200
+    interface.db.refresh(archivable_source)
+    assert archivable_source.is_archived is False
+    assert archivable_source.is_locked is False
+    assert len(archivable_source.jobs) == 2
+    assert record_rows_for_source(interface, archivable_source.id) == {
+        "records": 0,
+        "record_errors": 0,
+        "current_issues": 0,
+    }
 
 
 def test_get_all_harvest_sources_excludes_archived(
