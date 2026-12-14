@@ -16,6 +16,12 @@ ignore:
           as loguru is only used for logging, not processing untrusted input.
         expires: 2027-05-01T00:00:00.000Z
         created: 2026-11-03T14:26:31.000Z
+  SNYK-PYTHON-PYYAML-23352466:
+    - "*":
+        reason: >-
+          A fix was pushed into the master branch but not yet published. https://github.com/GSA/data.gov/issues/6579
+        expires: 2027-03-02T00:00:00.000Z
+        created: 2026-12-02T00:00:00.000Z
 patch: {}
 exclude:
   global:
