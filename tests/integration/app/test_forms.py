@@ -131,6 +131,7 @@ class TestForms:
             "name": "Redirect Org",
             "logo": "https://example.com/logo.png",
             "slug": "redirect-org",
+            "organization_type": "Federal Government",
         }
         res = client.post("/organization/add", data=data)
 
@@ -152,6 +153,7 @@ class TestForms:
             "name": "Conflict Org",
             "logo": "https://example.com/logo.png",
             "slug": "conflict-org",
+            "organization_type": "Federal Government",
             "code_repo_url": "https://github.com/GSA",
             "code_repo_exempt": "y",
         }
@@ -176,6 +178,7 @@ class TestForms:
             "name": "Unsaved Org",
             "logo": "https://example.com/logo.png",
             "slug": "unsaved-org",
+            "organization_type": "Federal Government",
         }
         res = client.post("/organization/add", data=data)
 
