@@ -42,10 +42,15 @@ class TestOrgCreate:
 
         assert bind_organization_type(loaded["organization_type"]) == "Non-Profit"
 
-    def test_organization_type_is_left_out_when_not_supplied(self):
-        loaded = OrgCreate().load({"name": "OpenTopography", "slug": "opentopography"})
+    @pytest.mark.parametrize("organization_type", ["missing", None, ""])
+    def test_organization_type_is_required(self, organization_type):
+        data = {"name": "OpenTopography", "slug": "opentopography"}
+        if organization_type != "missing":
+            data["organization_type"] = organization_type
 
-        assert "organization_type" not in loaded
+        with pytest.raises(ValidationError) as excinfo:
+            OrgCreate().load(data)
+        assert "organization_type" in excinfo.value.messages
 
     def test_unknown_organization_type_is_still_rejected(self):
         with pytest.raises(ValidationError):
@@ -71,7 +76,13 @@ class TestOrgUpdate:
             with pytest.raises(ValidationError) as update_error:
                 OrgUpdate().load({"slug": slug})
             with pytest.raises(ValidationError) as create_error:
-                OrgCreate().load({"name": "GSA", "slug": slug})
+                OrgCreate().load(
+                    {
+                        "name": "GSA",
+                        "slug": slug,
+                        "organization_type": "Federal Government",
+                    }
+                )
             assert update_error.value.messages == create_error.value.messages
 
     def test_slug_uses_the_shared_error_message(self):
@@ -100,10 +111,18 @@ class TestOrgUpdate:
         assert loaded["organization_type"] == "Non-Profit"
         assert isinstance(loaded["organization_type"], str)
 
+    def test_organization_type_cannot_be_cleared(self):
+        for value in (None, ""):
+            with pytest.raises(ValidationError) as excinfo:
+                OrgUpdate().load({"organization_type": value})
+            assert "organization_type" in excinfo.value.messages
+
 
 @pytest.mark.parametrize("schema", [OrgCreate, OrgUpdate])
 def test_slug_with_trailing_newline_is_rejected(schema):
     # $ would match just before the newline and let "gsa\n" through
     with pytest.raises(ValidationError) as excinfo:
-        schema().load({"name": "GSA", "slug": "gsa\n"})
+        schema().load(
+            {"name": "GSA", "slug": "gsa\n", "organization_type": "Federal Government"}
+        )
     assert excinfo.value.messages == {"slug": [SLUG_ERROR_MESSAGE]}
