@@ -438,4 +438,4 @@ To delete a user:
 
 You can add organizations using the harvester UI. Alternatively, you can run this command:
 
-`cf run-task datagov-harvest-admin --name "add new org" --command "flask org add 'Name of Org' --log https://some-url.png --id 1234"`
+`cf run-task datagov-harvest-admin --name "add new org" --command "flask org add 'Name of Org' --slug name-of-org --logo https://some-url.png --organization-type 'Federal Government' --id 1234"`

@@ -3,6 +3,7 @@ from flask import Blueprint
 from werkzeug.datastructures import MultiDict
 
 from database.interface import HarvesterDBInterface
+from shared.constants import ORGANIZATION_TYPE_VALUES
 
 from ..forms import OrganizationForm
 from ..util import make_new_org_contract
@@ -17,12 +18,18 @@ db = HarvesterDBInterface()
 @click.option("--slug", default="", help="Slug for the organization")
 @click.option("--logo", default="", help="Org Logo")
 @click.option(
+    "--organization-type",
+    required=True,
+    type=click.Choice(ORGANIZATION_TYPE_VALUES),
+    help="Organization type",
+)
+@click.option(
     "--aliases",
     default="",
     help="Comma-separated list of organization aliases",
 )
 @click.option("--id", help="Org ID: should correspond to CKAN ORG ID")
-def cli_add_org(name, slug, logo, id, aliases):
+def cli_add_org(name, slug, logo, organization_type, id, aliases):
     # let the web UI handle the validation, mostly for slug uniqueness
     form_data = MultiDict(
         {
@@ -30,7 +37,7 @@ def cli_add_org(name, slug, logo, id, aliases):
             "slug": slug,
             "logo": logo,
             "description": "",
-            "organization_type": "",
+            "organization_type": organization_type,
             "aliases": aliases,
         }
     )
