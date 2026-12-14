@@ -1,7 +1,7 @@
 """add is_archived to harvest_job
 
 Revision ID: c3e8a1f5b2d7
-Revises: 7bb0241d77e2
+Revises: 4f8a2c1d9e70
 Create Date: 2026-12-14 00:00:00.000000
 
 """
@@ -11,7 +11,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "c3e8a1f5b2d7"
-down_revision = "7bb0241d77e2"
+down_revision = "4f8a2c1d9e70"
 branch_labels = None
 depends_on = None
 
