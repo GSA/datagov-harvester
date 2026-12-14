@@ -652,20 +652,16 @@ def update_harvest_source_actions(source_id: str):
     elif form.archive.data:
         try:
             user_email = g.get("request_actor", "unknown")
-            message, status = deps.db.archive_harvest_source(source_id, user_email)
+            message, status = deps.load_manager.trigger_archive_job(
+                source_id, user_email
+            )
             _log_mutation("archive", "harvest_source", source_id, status=status)
-            category = "success" if status == 200 else "error"
-            flash(message, category)
-            if status == 409:
-                return redirect(
-                    url_for("main.view_harvest_source", source_id=source_id)
-                )
-            return redirect(url_for("main.harvest_source_list"))
+            flash(message, "success" if status == 202 else "error")
         except Exception as e:
             message = f"Failed to archive harvest source :: {repr(e)}"
             logger.error(message)
             flash(message, "error")
-            return redirect(url_for("main.view_harvest_source", source_id=source_id))
+        return redirect(url_for("main.view_harvest_source", source_id=source_id))
     elif form.unarchive.data:
         try:
             message, status = deps.db.unarchive_harvest_source(source_id)

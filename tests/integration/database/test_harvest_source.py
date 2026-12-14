@@ -565,6 +565,46 @@ def test_archive_harvest_source_success(
     )
 
 
+def test_queue_harvest_source_archive_queues_job_and_keeps_records(
+    interface, archivable_source
+):
+    before = record_rows_for_source(interface, archivable_source.id)
+
+    job, message, status = interface.queue_harvest_source_archive(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert status == 202
+    assert job.id in message
+    assert (job.job_type, job.status) == ("archive", "new")
+    assert interface.get_harvest_source(archivable_source.id).is_archived is False
+    assert record_rows_for_source(interface, archivable_source.id) == before
+
+
+def test_queue_harvest_source_archive_refuses_archived_source(
+    interface, archivable_source
+):
+    interface.archive_harvest_source(archivable_source.id, "test@example.com")
+
+    job, message, status = interface.queue_harvest_source_archive(
+        archivable_source.id, "test@example.com"
+    )
+
+    assert job is None
+    assert status == 409
+    assert "already archived" in message
+
+
+def test_queue_harvest_source_archive_not_found(interface):
+    job, message, status = interface.queue_harvest_source_archive(
+        "00000000-0000-0000-0000-000000000000", "test@example.com"
+    )
+
+    assert job is None
+    assert status == 404
+    assert "Harvest source not found" in message
+
+
 def test_archive_harvest_source_not_found(interface):
     """Test archive_harvest_source returns 404 for non-existent source."""
     message, status = interface.archive_harvest_source(
@@ -664,6 +704,32 @@ def test_archive_harvest_source_keeps_job_summary_counts(
     )
     job = interface.db.get(HarvestJob, job_data_dcatus["id"])
     assert {name: getattr(job, name) for name in counts} == expected
+
+
+def test_archive_harvest_source_flags_jobs_archived_through_unarchive(
+    interface, archivable_source
+):
+    source_id = archivable_source.id
+
+    interface.archive_harvest_source(source_id, "test@example.com")
+    interface.unarchive_harvest_source(source_id)
+
+    interface.db.expire_all()
+    jobs = interface.db.query(HarvestJob).filter_by(harvest_source_id=source_id)
+    assert jobs.count() == 2
+    assert all(job.is_archived for job in jobs)
+
+
+def test_archive_harvest_source_does_not_flag_other_sources_jobs(
+    interface, archivable_source, source_data_dcatus_2, job_data_dcatus_2
+):
+    interface.add_harvest_source(source_data_dcatus_2)
+    interface.add_harvest_job({**job_data_dcatus_2, "status": "complete"})
+
+    interface.archive_harvest_source(archivable_source.id, "test@example.com")
+
+    interface.db.expire_all()
+    assert interface.get_harvest_job(job_data_dcatus_2["id"]).is_archived is False
 
 
 def test_archive_harvest_source_keeps_job_errors(

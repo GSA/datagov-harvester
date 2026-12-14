@@ -380,12 +380,13 @@ class HarvesterDBInterface:
             self.db.rollback()
             raise
 
-    def can_archive_harvest_source(self, source_id):
+    def can_archive_harvest_source(self, source_id, archive_job_id=None):
         """Return whether a harvest source may be archived.
 
         Archiving purges every harvest record, and dataset.harvest_record_id
         cascades, so any dataset Clear left behind must block it. Active jobs
-        block it too, since they would write records into the purged source.
+        block it too, since they would write records into the purged source;
+        ``archive_job_id`` is the archive job itself and doesn't count.
 
         Returns:
             tuple[bool, str | None, int]: ``(ok, message, status)``.
@@ -421,6 +422,7 @@ class HarvesterDBInterface:
             exists().where(
                 HarvestJob.harvest_source_id == source_id,
                 HarvestJob.status.in_(ACTIVE_JOB_STATUSES),
+                HarvestJob.id != archive_job_id,
             )
         ).scalar()
         if has_active_job:
@@ -433,17 +435,60 @@ class HarvesterDBInterface:
 
         return True, None, 200
 
-    def archive_harvest_source(self, source_id, user_email):
+    def queue_harvest_source_archive(self, source_id, user_email):
+        """Queue an archive job for a harvest source.
+
+        Purging a large source outlasts a web request, so the purge runs as an
+        ``archive`` job. The archive checks run here so the user hears about
+        a refusal right away; the requester is kept in ``archived_by`` until
+        the job marks the source archived.
+
+        Returns:
+            tuple[HarvestJob | None, str, int]: ``(job, message, status)`` -
+            the queued job with 202, or None with the refusal message and
+            status.
+        """
+        try:
+            source = (
+                self.db.query(HarvestSource)
+                .filter(HarvestSource.id == source_id)
+                .populate_existing()
+                .with_for_update(of=HarvestSource)
+                .one_or_none()
+            )
+            if source is not None and source.is_archived:
+                self.db.commit()
+                return None, "Harvest source is already archived", 409
+            ok, message, status = self.can_archive_harvest_source(source_id)
+            if not ok:
+                self.db.commit()
+                return None, message, status
+
+            source.archived_by = user_email
+            job = HarvestJob(
+                harvest_source_id=source_id, status="new", job_type="archive"
+            )
+            self.db.add(job)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        return job, f"Queued archive job {job.id} for harvest source {source_id}", 202
+
+    def archive_harvest_source(self, source_id, user_email, archive_job_id=None):
         """Archive a harvest source and purge its record data.
 
         The source must be cleared first. Deletes every harvest record and
-        record error for the source to free database space, then marks the
-        source archived and locked, all in one transaction. Jobs, their
-        summary counts, and job errors are kept as history.
+        record error for the source to free database space, flags its jobs
+        archived, then marks the source archived and locked, all in one
+        transaction. Jobs, their summary counts, and job errors are kept as
+        history.
 
         Args:
             source_id: ID of the harvest source to archive
             user_email: Email of the user performing the archive operation
+            archive_job_id: ID of the archive job running this, if any
 
         Returns:
             tuple[str, int]: ``(message, status)`` - success message with 200,
@@ -457,12 +502,18 @@ class HarvesterDBInterface:
                 .with_for_update(of=HarvestSource)
                 .one_or_none()
             )
-            ok, message, status = self.can_archive_harvest_source(source_id)
+            ok, message, status = self.can_archive_harvest_source(
+                source_id, archive_job_id
+            )
             if not ok:
                 self.db.commit()
                 return message, status
 
             self._purge_harvest_source_records(source_id)
+            self.db.query(HarvestJob).filter(
+                HarvestJob.harvest_source_id == source_id,
+                HarvestJob.id != archive_job_id,
+            ).update({"is_archived": True}, synchronize_session=False)
             source.is_archived = True
             source.is_locked = True
             source.archived_at = datetime.now(timezone.utc)

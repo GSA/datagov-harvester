@@ -189,7 +189,7 @@ class TestFlashColors:
     @pytest.mark.parametrize(
         ("status", "expected"),
         [
-            (200, "usa-alert--success"),
+            (202, "usa-alert--success"),
             (404, "usa-alert--error"),
             (409, "usa-alert--error"),
             (500, "usa-alert--error"),
@@ -199,7 +199,7 @@ class TestFlashColors:
         self, admin_client, interface_no_jobs, source_data_dcatus, status, expected
     ):
         with patch(
-            "app.deps.db.archive_harvest_source",
+            "app.deps.load_manager.trigger_archive_job",
             return_value=("archive result", status),
         ):
             response = admin_client.post(
