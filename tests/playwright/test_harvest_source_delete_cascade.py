@@ -274,7 +274,7 @@ class TestHarvestSourceArchive:
         authed_page.get_by_role("button", name=re.compile(r"^Archive\b")).click()
 
         expect(authed_page.locator(".usa-alert--success")).to_contain_text(
-            ["Archived harvest source with ID"]
+            ["Archive job"]
         )
 
         _wait_for_source_archived(engine, source_id)
@@ -282,7 +282,7 @@ class TestHarvestSourceArchive:
 
         assert _child_row_counts(engine, source_id) == {
             "sources": 1,
-            "jobs": 1,
+            "jobs": 2,
             "records": 0,
             "record_errors": 0,
             "datasets": 0,

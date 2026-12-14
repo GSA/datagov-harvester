@@ -68,9 +68,13 @@
                       {% for error in data.failures %}
                       <tr>
                           <td data-sort-value="{{ error.job.id }}">
+                              {% if error.job.is_archived %}
+                              <span class="text-base" title="Archived job: record details are no longer available">{{ error.job.id[:8] }}</span>
+                              {% else %}
                               <a href="{{ url_for('main.view_harvest_job', job_id=error.job.id) }}">
                                   {{ error.job.id[:8] }}
                               </a>
+                              {% endif %}
                           </td>
                           <td data-sort-value="{{ error.job.source.name }}">
                               <a href="{{ url_for('main.view_harvest_source', source_id=error.job.source.id) }}">

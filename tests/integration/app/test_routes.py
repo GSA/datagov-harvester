@@ -493,16 +493,11 @@ class TestAuditLogging:
 
 class TestHarvestSourceDeleteRedirects:
     @pytest.mark.parametrize(
-        ("status", "expected_location"),
-        [
-            (200, "/harvest_source_list/"),
-            (404, "/harvest_source_list/"),
-            (409, "/harvest_source/{source_id}"),
-            (500, "/harvest_source_list/"),
-        ],
+        "status",
+        [202, 404, 409, 500],
     )
-    def test_redirects_by_delete_status(
-        self, app, client, source_data_dcatus, status, expected_location
+    def test_delete_redirects_to_source_page(
+        self, app, client, source_data_dcatus, status
     ):
         app.config.update({"WTF_CSRF_ENABLED": False})
         source_id = source_data_dcatus["id"]
@@ -510,7 +505,7 @@ class TestHarvestSourceDeleteRedirects:
             sess["user"] = "tester@gsa.gov"
 
         with patch(
-            "app.deps.db.archive_harvest_source",
+            "app.deps.load_manager.trigger_archive_job",
             return_value=("archive result", status),
         ):
             response = client.post(
@@ -519,7 +514,7 @@ class TestHarvestSourceDeleteRedirects:
             )
 
         assert response.status_code == 302
-        assert response.location == expected_location.format(source_id=source_id)
+        assert response.location == f"/harvest_source/{source_id}"
 
 
 class TestJSONResponses:
