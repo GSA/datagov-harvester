@@ -31,8 +31,10 @@ the running-task cap.
 
 `flask harvest_source force_reharvest_sources` (in `app/commands/source.py`)
 force-reharvests harvest sources, optionally filtered by `schema_type` prefix
-(e.g. `dcatus`, `iso19115`) and/or by organization (id or slug). Both filters
-are repeatable and optional; omitting both force-reharvests every source. It's
+(e.g. `dcatus`, `iso19115`), by organization (id or slug) and/or by source (id
+or name). All filters are repeatable and optional; omitting them all
+force-reharvests every source. If any `--source` value matches no source, the
+command exits before queuing anything. It's
 a Flask CLI command, not a standalone script, so it runs inside the app
 itself and uses whatever database it's already configured with, no separate
 DB connection setup needed.
@@ -42,6 +44,7 @@ Locally:
 ```bash
 docker compose exec app flask harvest_source force_reharvest_sources --schema-type-prefix dcatus
 docker compose exec app flask harvest_source force_reharvest_sources --organization census-bureau
+docker compose exec app flask harvest_source force_reharvest_sources --source ngdc-paleo --source 2020-roads
 ```
 
 Against a deployed environment (e.g. prod), run it as a one-off task instead

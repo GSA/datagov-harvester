@@ -68,18 +68,29 @@ def cli_evaluate_sources():
     ),
 )
 @click.option(
+    "--source",
+    "source_keys",
+    multiple=True,
+    help=(
+        "Restrict to this harvest source, given by id or name. Repeatable. "
+        "Omit to match sources of any name."
+    ),
+)
+@click.option(
     "--dry-run/--no-dry-run",
     default=True,
     type=bool,
     help="List matching harvest sources without queuing any jobs.",
 )
-def cli_force_reharvest_sources(schema_type_prefixes, organizations, dry_run):
+def cli_force_reharvest_sources(
+    schema_type_prefixes, organizations, source_keys, dry_run
+):
     """
     Force-reharvest every harvest source whose schema_type starts with one of
-    the given --schema-type-prefix values and/or belongs to one of the given
-    --organization values. Omitting both filters force-reharvests every
-    harvest source. Dry run mode is enabled by default to prevent accidental
-    mass triggering.
+    the given --schema-type-prefix values, belongs to one of the given
+    --organization values, and/or is one of the given --source values.
+    Omitting all filters force-reharvests every harvest source. Dry run mode
+    is enabled by default to prevent accidental mass triggering.
 
     Queues a "new" force_harvest job per source rather than starting each
     job's task immediately; the app's own scheduler picks up "new" jobs and
@@ -102,11 +113,22 @@ def cli_force_reharvest_sources(schema_type_prefixes, organizations, dry_run):
                 raise SystemExit(1)
             org_ids.add(org.id)
 
+    all_sources = db.get_all_harvest_sources()
+    if source_keys:
+        known = {s.id for s in all_sources} | {s.name for s in all_sources}
+        unknown = [key for key in source_keys if key not in known]
+        if unknown:
+            # Fail before queuing anything, so a typo in a long list can't
+            # leave it half queued.
+            print(f"No harvest source found matching: {', '.join(unknown)}")
+            raise SystemExit(1)
+
     sources = [
         s
-        for s in db.get_all_harvest_sources()
+        for s in all_sources
         if (not schema_type_prefixes or s.schema_type.startswith(schema_type_prefixes))
         and (org_ids is None or s.organization_id in org_ids)
+        and (not source_keys or s.id in source_keys or s.name in source_keys)
     ]
 
     filters_label = []
@@ -115,6 +137,8 @@ def cli_force_reharvest_sources(schema_type_prefixes, organizations, dry_run):
         filters_label.append(f"schema_type prefix in ({prefixes_label})")
     if organizations:
         filters_label.append(f"organization in ({', '.join(organizations)})")
+    if source_keys:
+        filters_label.append(f"{len(source_keys)} named source(s)")
     label = " and ".join(filters_label) if filters_label else "any source"
     print(f"Found {len(sources)} harvest source(s) matching {label}.")
 
