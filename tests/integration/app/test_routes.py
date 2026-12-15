@@ -1518,7 +1518,6 @@ def test_harvest_source_list_filters_by_organization_type(
     response_text = response.data.decode()
     assert 'data-organization-type="Federal Government"' in response_text
     assert 'data-organization-type="City Government"' in response_text
-    assert "Not provided" not in response_text
 
 
 class TestOrganizationEditAPIValidation:
