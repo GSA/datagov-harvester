@@ -18,6 +18,29 @@ document.addEventListener("DOMContentLoaded", () => {
     syncFilterPanel();
   }
 
+  const tooltipTriggers = document.querySelectorAll(".source-list-description-trigger");
+  tooltipTriggers.forEach((trigger) => {
+    const name = trigger.closest(".source-list-name");
+    name.addEventListener("mouseleave", () => {
+      if (document.activeElement !== trigger) {
+        name.classList.remove("source-list-name--tooltip-dismissed");
+      }
+    });
+    trigger.addEventListener("blur", () => {
+      if (!name.matches(":hover")) {
+        name.classList.remove("source-list-name--tooltip-dismissed");
+      }
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    tooltipTriggers.forEach((trigger) => {
+      if (getComputedStyle(trigger.nextElementSibling).display !== "none") {
+        trigger.closest(".source-list-name").classList.add("source-list-name--tooltip-dismissed");
+      }
+    });
+  });
+
   function applyFilters() {
     const search = searchInput.value.trim().toLowerCase();
     const selected = Array.from(groups, (group) => ({

@@ -724,9 +724,11 @@ def harvest_source_list():
                 "value": value,
                 "label": label_overrides.get(field, {}).get(
                     value,
-                    value
-                    if field == "organization_type"
-                    else value.replace("_", " ").replace("-", " ").capitalize(),
+                    (
+                        value
+                        if field == "organization_type"
+                        else value.replace("_", " ").replace("-", " ").capitalize()
+                    ),
                 ),
                 "count": counts[value],
             }
