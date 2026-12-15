@@ -152,18 +152,24 @@
   display: none;
   font-size: font-size("body", "sm");
   font-weight: font-weight("normal");
-  left: 0;
+  left: 100%;
   line-height: line-height("body", 4);
   padding: units(2);
   position: absolute;
-  top: calc(100% + #{units(1)});
+  top: 0;
   white-space: normal;
   width: min(28rem, calc(100vw - 4rem));
   z-index: 10;
 }
 
-.source-list-description-trigger:hover + .source-list-description-tooltip,
-.source-list-description-trigger:focus + .source-list-description-tooltip {
+.source-list-name:not(.source-list-name--tooltip-dismissed)
+  .source-list-description-trigger:hover
+  + .source-list-description-tooltip,
+.source-list-name:not(.source-list-name--tooltip-dismissed)
+  .source-list-description-trigger:focus
+  + .source-list-description-tooltip,
+.source-list-name:not(.source-list-name--tooltip-dismissed)
+  .source-list-description-tooltip:hover {
   display: block;
 }
 
