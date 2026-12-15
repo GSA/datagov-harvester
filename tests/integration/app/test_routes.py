@@ -1475,6 +1475,35 @@ def test_harvest_source_list_search_includes_description(
     assert "data-meta=" in response_text
 
 
+def test_harvest_source_list_filters_by_organization_type(
+    client,
+    interface,
+    organization_data,
+    source_data_dcatus,
+    source_data_dcatus_2,
+):
+    interface.add_organization(organization_data)
+    interface.add_harvest_source(source_data_dcatus)
+
+    city_org = {
+        **organization_data,
+        "id": str(uuid.uuid4()),
+        "name": "City organization",
+        "slug": "city-organization",
+        "organization_type": "City Government",
+    }
+    interface.add_organization(city_org)
+    source_data_dcatus_2["organization_id"] = city_org["id"]
+    interface.add_harvest_source(source_data_dcatus_2)
+
+    response = client.get("/harvest_source_list/")
+    assert response.status_code == 200
+    response_text = response.data.decode()
+    assert 'data-organization-type="Federal Government"' in response_text
+    assert 'data-organization-type="City Government"' in response_text
+    assert "Not provided" not in response_text
+
+
 class TestOrganizationEditAPIValidation:
     """The edit API validates its input with the same rules as create."""
 

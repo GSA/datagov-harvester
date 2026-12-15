@@ -1,37 +1,100 @@
-
-function filter(e) {
-    search = e.value.toLowerCase();
-    // Match on the style-neutral [data-meta] hook so this works for table rows
-    // and card <li>s alike (a shared display class would fight table layout).
-    document.querySelectorAll('[data-meta]').forEach(function (row) {
-        text = row.getAttribute("data-meta").toLowerCase();
-        if (text.match(search)) {
-            row.classList.remove("display-none");
-        } else {
-            row.classList.add("display-none");
-        }
-    });
-    componentCount = document.querySelectorAll('[data-meta]:not(.display-none)').length;
-    // The page tells us what it is listing via data-noun; default to "source".
-    var noun = e.getAttribute("data-noun") || "source";
-    var word = (componentCount === 1) ? noun : noun + "s";
-    var countContainer = document.getElementById("component-count");
-    var strongCount = document.createElement("strong");
-    strongCount.textContent = componentCount;
-    countContainer.replaceChildren(strongCount, document.createTextNode(` ${word} found`));
-}
-
 document.addEventListener("DOMContentLoaded", () => {
-  const filterInput = document.getElementById("icon-filter");
-  if (!filterInput) return;
+  const searchInput = document.getElementById("icon-filter");
+  if (!searchInput) return;
 
-  filterInput.addEventListener("keyup", function () { filter(this); });
+  const rows = document.querySelectorAll("[data-meta]");
+  const groups = document.querySelectorAll("[data-filter-group]");
+  const clearButton = document.getElementById("source-list-clear-filters");
+  const emptyMessage = document.getElementById("source-list-empty");
+  const countContainer = document.getElementById("component-count");
 
-  const filterForm = filterInput.closest("form");
-  if (filterForm) {
-    filterForm.addEventListener("submit", function (e) {
-      e.preventDefault();
-      filter(filterInput);
+  function applyFilters() {
+    const search = searchInput.value.trim().toLowerCase();
+    const selected = Array.from(groups, (group) => ({
+      field: group.dataset.filterGroup,
+      values: Array.from(group.querySelectorAll("input:checked"), (input) => input.value),
+    }));
+    const facetCounts = selected.map(() => new Map());
+    let count = 0;
+
+    rows.forEach((row) => {
+      const matchesSearch = row.dataset.meta.toLowerCase().includes(search);
+      const values = selected.map(({ field }) =>
+        row.getAttribute(`data-${field.replaceAll("_", "-")}`)
+      );
+      const matchesGroups = selected.map(
+        ({ values: checked }, index) =>
+          checked.length === 0 || checked.includes(values[index])
+      );
+      const visible = matchesSearch && matchesGroups.every(Boolean);
+      row.classList.toggle("display-none", !visible);
+      if (visible) count += 1;
+
+      // Count each group's options against search and the other groups.
+      if (matchesSearch) {
+        facetCounts.forEach((counts, index) => {
+          if (matchesGroups.every((matches, other) => other === index || matches)) {
+            const value = values[index];
+            counts.set(value, (counts.get(value) || 0) + 1);
+          }
+        });
+      }
+    });
+
+    groups.forEach((group, index) => {
+      const selectedValue = selected[index].values[0];
+      group.querySelectorAll(".source-list-filters__option").forEach((option) => {
+        const value = option.querySelector("input").value;
+        option.querySelector(".source-list-filters__count").textContent =
+          selected[index].values.length > 0 && value !== selectedValue
+            ? 0
+            : facetCounts[index].get(value) || 0;
+      });
+    });
+
+    const noun = searchInput.dataset.noun || "source";
+    const strongCount = document.createElement("strong");
+    strongCount.textContent = count;
+    countContainer.replaceChildren(
+      strongCount,
+      document.createTextNode(` ${count === 1 ? noun : noun + "s"} found`)
+    );
+
+    if (clearButton) {
+      clearButton.disabled = !search && selected.every(({ values }) => values.length === 0);
+    }
+    if (emptyMessage) {
+      emptyMessage.classList.toggle("display-none", count !== 0);
+    }
+  }
+
+  searchInput.addEventListener("input", applyFilters);
+  const searchForm = searchInput.closest("form");
+  if (searchForm) {
+    searchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      applyFilters();
+    });
+  }
+  groups.forEach((group) => {
+    group.addEventListener("change", (event) => {
+      if (event.target.checked) {
+        group.querySelectorAll("input:checked").forEach((input) => {
+          if (input !== event.target) input.checked = false;
+        });
+      }
+      applyFilters();
+    });
+  });
+  if (clearButton) {
+    clearButton.addEventListener("click", () => {
+      searchInput.value = "";
+      groups.forEach((group) => {
+        group.querySelectorAll("input:checked").forEach((input) => {
+          input.checked = false;
+        });
+      });
+      applyFilters();
     });
   }
 });

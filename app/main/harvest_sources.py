@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 
 from flask import current_app, flash, g, redirect, render_template, request, url_for
 
@@ -24,6 +25,12 @@ from harvester.utils.general_utils import (
 )
 from harvester.utils.notification_frequency import notification_frequency_notice
 from harvester.utils.reharvest_links import read_reharvest_token
+from shared.constants import (
+    FREQUENCY_VALUES,
+    ORGANIZATION_TYPE_VALUES,
+    SCHEMA_TYPE_VALUES,
+    SOURCE_TYPE_VALUES,
+)
 
 from . import main
 
@@ -685,7 +692,56 @@ def update_harvest_source_actions(source_id: str):
 def harvest_source_list():
     show_archived = request.args.get("show_archived", "false").lower() == "true"
     sources = deps.db.get_all_harvest_sources(include_archived=show_archived)
-    data = {"harvest_sources": sources, "show_archived": show_archived}
+    facet_values = {
+        "organization_type": ORGANIZATION_TYPE_VALUES,
+        "source_type": SOURCE_TYPE_VALUES,
+        "schema_type": SCHEMA_TYPE_VALUES,
+        "frequency": FREQUENCY_VALUES,
+    }
+    # Keep acronyms and schema names readable, but capitalize other values for display.
+    # facet_values controls which options exist.
+    label_overrides = {
+        "source_type": {
+            "waf": "WAF",
+            "waf-collection": "WAF collection",
+        },
+        "schema_type": {
+            "dcatus1.1: federal": "DCAT-US 1.1 (federal)",
+            "dcatus1.1: non-federal": "DCAT-US 1.1 (non-federal)",
+            "dcatus3.0": "DCAT-US 3.0",
+            "iso19115_1": "ISO 19115-1",
+            "iso19115_2": "ISO 19115-2",
+        },
+    }
+    facets = {}
+    for field, allowed_values in facet_values.items():
+        if field == "organization_type":
+            values = (
+                source.org.organization_type or "" if source.org else ""
+                for source in sources
+            )
+        else:
+            values = (getattr(source, field) for source in sources)
+        counts = Counter(values)
+        facets[field] = [
+            {
+                "value": value,
+                "label": label_overrides.get(field, {}).get(
+                    value,
+                    value
+                    if field == "organization_type"
+                    else value.replace("_", " ").replace("-", " ").capitalize(),
+                ),
+                "count": counts[value],
+            }
+            for value in allowed_values
+            if counts[value]
+        ]
+    data = {
+        "harvest_sources": sources,
+        "show_archived": show_archived,
+        "facets": facets,
+    }
     logger.info(
         "Rendered harvest source list count=%s show_archived=%s",
         len(sources) if sources else 0,
