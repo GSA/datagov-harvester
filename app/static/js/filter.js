@@ -7,6 +7,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const clearButton = document.getElementById("source-list-clear-filters");
   const emptyMessage = document.getElementById("source-list-empty");
   const countContainer = document.getElementById("component-count");
+  const filterPanel = document.getElementById("source-list-filters");
+
+  if (filterPanel) {
+    const compactLayout = window.matchMedia("(max-width: 64rem)");
+    const syncFilterPanel = () => {
+      filterPanel.open = !compactLayout.matches;
+    };
+    compactLayout.addEventListener("change", syncFilterPanel);
+    syncFilterPanel();
+  }
 
   function applyFilters() {
     const search = searchInput.value.trim().toLowerCase();

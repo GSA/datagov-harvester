@@ -38,7 +38,33 @@ class TestHarvestSourceListUnauthed:
         row.locator('th[scope="row"] a').hover()
         expect(row.locator('[role="tooltip"]')).to_have_count(0)
 
+    def test_filters_collapse_before_the_table_gets_narrow(self, upage):
+        panel = upage.locator("#source-list-filters")
+        toggle = panel.locator("summary")
+        content = panel.locator(".source-list-filters__content")
+        rows = upage.locator("table.usa-table tbody tr:visible")
+
+        upage.set_viewport_size({"width": 1000, "height": 900})
+        expect(toggle).to_be_visible()
+        expect(toggle).to_contain_text("Show filters")
+        expect(content).to_be_hidden()
+        expect(rows).to_have_count(2)
+
+        toggle.click()
+        expect(content).to_be_visible()
+        panel.locator('[data-filter-group="source_type"] input[value="waf"]').check()
+        expect(rows).to_have_count(1)
+        toggle.click()
+        expect(content).to_be_hidden()
+        expect(rows).to_have_count(1)
+
+        upage.set_viewport_size({"width": 1100, "height": 900})
+        expect(toggle).to_be_hidden()
+        expect(content).to_be_visible()
+        expect(rows).to_have_count(1)
+
     def test_filters_combine_with_search_and_can_be_cleared(self, upage):
+        upage.set_viewport_size({"width": 1800, "height": 900})
         rows = upage.locator("table.usa-table tbody tr:visible")
 
         def facet_count(group, value):

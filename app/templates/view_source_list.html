@@ -97,7 +97,13 @@
     <p id="source-list-empty" class="display-none" role="status">No harvest sources match these filters.</p>
   </div>
 
-  <aside class="source-list-filters" aria-labelledby="source-list-filters-title">
+  <details id="source-list-filters" class="source-list-filters" open>
+    <summary class="source-list-filters__toggle">
+      <i class="fa-solid fa-filter" aria-hidden="true"></i>
+      <span class="source-list-filters__toggle-show">Show filters</span>
+      <span class="source-list-filters__toggle-hide">Hide filters</span>
+    </summary>
+    <aside class="source-list-filters__content" aria-labelledby="source-list-filters-title">
     <div class="source-list-filters__heading">
       <h2 id="source-list-filters-title">Filter Results</h2>
       <button id="source-list-clear-filters" class="usa-button usa-button--unstyled" type="button" disabled>Clear all</button>
@@ -116,7 +122,8 @@
       {% endfor %}
     </fieldset>
     {% endfor %}
-  </aside>
+    </aside>
+  </details>
 </div>
 
 {% endblock %}
