@@ -31,6 +31,13 @@ class TestHarvestSourceListUnauthed:
     def test_cant_add_source(self, upage):
         expect(upage.locator("text=Add Harvest Source")).to_have_count(0)
 
+    def test_missing_description_has_no_tooltip(self, upage):
+        row = upage.locator("table.usa-table tbody tr").first
+        expect(row.locator('[role="tooltip"]')).to_have_count(0)
+        expect(row.locator(".source-list-description-indicator")).to_have_count(0)
+        row.locator('th[scope="row"] a').hover()
+        expect(row.locator('[role="tooltip"]')).to_have_count(0)
+
     def test_filters_combine_with_search_and_can_be_cleared(self, upage):
         rows = upage.locator("table.usa-table tbody tr:visible")
 

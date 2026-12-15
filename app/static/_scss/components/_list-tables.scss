@@ -112,6 +112,53 @@
   font-size: font-size("body", "sm");
 }
 
+.source-list-name {
+  display: inline-block;
+  position: relative;
+}
+
+.source-list-description-trigger {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: color("primary");
+  display: inline-flex;
+  font-size: 0.875rem;
+  line-height: 1;
+  margin-left: units(0.5);
+  padding: 0;
+  vertical-align: middle;
+}
+
+.source-list-description-trigger:focus-visible {
+  border-radius: 50%;
+  outline: units("2px") solid color("primary");
+  outline-offset: units("2px");
+}
+
+.source-list-description-tooltip {
+  background-color: #f2f7fb;
+  border-radius: units(0.5);
+  box-shadow: 0 units(0.5) units(1.5) rgba(0, 0, 0, 0.12);
+  color: color("primary-dark");
+  display: none;
+  font-size: font-size("body", "sm");
+  font-weight: font-weight("normal");
+  left: 0;
+  line-height: line-height("body", 4);
+  padding: units(2);
+  position: absolute;
+  top: calc(100% + #{units(1)});
+  white-space: normal;
+  width: min(28rem, calc(100vw - 4rem));
+  z-index: 10;
+}
+
+.source-list-description-trigger:hover + .source-list-description-tooltip,
+.source-list-description-trigger:focus + .source-list-description-tooltip {
+  display: block;
+}
+
 @include at-media-max("tablet") {
   .source-list-layout {
     grid-template-columns: minmax(0, 1fr);
