@@ -56,8 +56,7 @@
             <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Organization</th>
-                <th scope="col">Source type</th>
-                <th scope="col">Schema type</th>
+                <th scope="col">Source / schema type</th>
                 <th scope="col">Frequency</th>
             </tr>
         </thead>
@@ -86,8 +85,10 @@
                     {% endif %}
                 </th>
                 <td data-label="Organization">{{ source.org.name if source.org else "N/A" }}</td>
-                <td data-label="Source type">{{ source.source_type | else_na }}</td>
-                <td data-label="Schema type">{{ data.schema_type_labels.get(source.schema_type, source.schema_type) | else_na }}</td>
+                <td data-label="Source / schema type">
+                    <span><span class="usa-sr-only">Source type: </span>{{ source.source_type | else_na }}</span><br>
+                    <span><span class="usa-sr-only">Schema type: </span>{{ data.schema_type_labels.get(source.schema_type, source.schema_type) | else_na }}</span>
+                </td>
                 <td data-label="Frequency">{{ source.frequency | else_na }}</td>
             </tr>
             {% endfor %}

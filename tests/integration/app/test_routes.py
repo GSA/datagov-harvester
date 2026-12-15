@@ -1452,8 +1452,11 @@ def test_harvest_source_list_hides_url_and_description_columns(
     response_text = response.data.decode()
     assert '<th scope="col">URL</th>' not in response_text
     assert '<th scope="col">Description</th>' not in response_text
-    assert '<th scope="col">Schema type</th>' in response_text
-    assert '<td data-label="Schema type">DCAT-US 1.1 (federal)</td>' in response_text
+    assert '<th scope="col">Source / schema type</th>' in response_text
+    assert '<td data-label="Source / schema type">' in response_text
+    assert 'data-label="Source type"' not in response_text
+    assert 'data-label="Schema type"' not in response_text
+    assert "DCAT-US 1.1 (federal)" in response_text
     assert 'role="tooltip"' not in response_text
     assert 'aria-describedby="source-description-' not in response_text
     assert 'class="source-list-description-trigger"' not in response_text
