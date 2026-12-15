@@ -121,26 +121,17 @@ jobs:
           poetry env use ${{ env.PY_VERSION }}
           poetry install
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build app image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          load: true
-          tags: datagov-harvester-app
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
       - name: Start services
-        run: make up
+        run: make up-integration
 
       - name: Run integration tests
         run: make test-integration
 
+      # xdist workers test in their own databases, so the base db is untouched here
       - name: Verify migrations match vendored models
-        run: docker compose exec -T app flask db check
+        run: |
+          poetry run flask db upgrade
+          poetry run flask db check
 
       - name: Upload coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

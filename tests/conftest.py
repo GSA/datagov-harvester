@@ -20,10 +20,16 @@ from opensearchpy.exceptions import NotFoundError
 from sqlalchemy import text
 from sqlalchemy.orm import scoped_session, sessionmaker
 
-from tests.xdist_db import drop_worker_database, use_worker_database
+from tests.xdist_db import (
+    drop_worker_database,
+    drop_worker_search_index,
+    use_worker_database,
+    use_worker_search_index,
+)
 
 load_dotenv()
 use_worker_database()
+use_worker_search_index()
 
 # isort: split
 from app import create_app
@@ -85,6 +91,7 @@ def pytest_sessionfinish(session, exitstatus):
             engine.dispose()
     harvester_engine.dispose()
     drop_worker_database()
+    drop_worker_search_index()
 
 
 @pytest.fixture
@@ -167,7 +174,7 @@ def dbapp(app, db_schema):
         # Rollback-based isolation won't work: many tests commit through db.session.
         db.session.remove()
         # Earlier tests can leave connections mid-transaction (e.g. harvest
-        # subprocesses started by the local task handler); TRUNCATE would
+        # subprocesses started by the local task handler); the reset would
         # deadlock or hang on them. This db only serves pytest, so end them.
         db.session.execute(
             text(
@@ -177,8 +184,10 @@ def dbapp(app, db_schema):
             )
         )
         db.session.execute(text("SET lock_timeout = '10s'"))
-        tables = ", ".join(f'"{t.name}"' for t in db.metadata.sorted_tables)
-        db.session.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+        # DELETE is ~10x faster than TRUNCATE on tables this small, and no
+        # table has a sequence for RESTART IDENTITY to reset.
+        for table in reversed(db.metadata.sorted_tables):
+            db.session.execute(table.delete())
         db.session.commit()
         # Add US location, used in multiple tests
         us = Locations(

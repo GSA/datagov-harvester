@@ -765,9 +765,9 @@ class TestHarvestJobFullFlow:
         assert len(interface_errors) == harvest_job.records_errored
         assert 0 == harvest_job.records_updated
         assert len(interface_errors) == len(job_errors)
-        assert (
-            interface_errors[0][0].harvest_record_id == job_errors[0].harvest_record_id
-        )
+        assert {e[0].harvest_record_id for e in interface_errors} == {
+            e.harvest_record_id for e in job_errors
+        }
         assert send_notification_emails_mock.call_count == 1
 
         harvest_job = interface.get_harvest_job(job_id)
