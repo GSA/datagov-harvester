@@ -741,6 +741,7 @@ def harvest_source_list():
         "harvest_sources": sources,
         "show_archived": show_archived,
         "facets": facets,
+        "schema_type_labels": label_overrides["schema_type"],
     }
     logger.info(
         "Rendered harvest source list count=%s show_archived=%s",
