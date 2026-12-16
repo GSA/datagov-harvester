@@ -194,6 +194,15 @@ def _get_request_auth_type() -> str:
     return "anonymous"
 
 
+# LoadManager returns (message, category); only the category is audited, never
+# the message, which can contain IDs and exception text.
+JOB_ACTION_RESULTS = frozenset({"success", "warning", "error"})
+
+
+def _job_action_result(category) -> str:
+    return category if category in JOB_ACTION_RESULTS else "unknown"
+
+
 def _log_mutation(action: str, entity: str, entity_id: str | None = None, **details):
     detail_fields = {
         "user": _get_request_actor(),

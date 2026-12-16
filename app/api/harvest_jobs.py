@@ -19,6 +19,7 @@ from app import deps
 from app.api_schemas import JobCreate, JobInfo
 from app.deps import (
     JSON_NOT_FOUND,
+    _job_action_result,
     _log_mutation,
     logger,
     login_required,
@@ -123,7 +124,12 @@ def cancel_harvest_job(job_id):
     if not is_valid_uuid4(job_id):
         flash("Invalid job ID.", "error")
         return redirect("/")
-    message, category = deps.load_manager.stop_job(job_id)
+    try:
+        message, category = deps.load_manager.stop_job(job_id)
+    except Exception:
+        _log_mutation("cancel", "harvest_job", job_id, result="error")
+        raise
+    _log_mutation("cancel", "harvest_job", job_id, result=_job_action_result(category))
     flash(message, category)
     return redirect(url_for("main.view_harvest_job", job_id=job_id))
 
