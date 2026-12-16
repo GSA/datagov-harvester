@@ -40,42 +40,91 @@
   </div>
 </div>
 
-<div class="list-page-results-header margin-bottom-1">
-  <h2 class="list-page-results-title margin-y-0">Results</h2>
-  <p class="list-page-results text-base-dark" aria-live="polite"><span id="component-count">
-    <strong>{{ data.harvest_sources | length }}</strong>
-    {{ 'source' if data.harvest_sources | length == 1 else 'sources' }} found</span></p>
-</div>
+<div class="source-list-layout">
+  <div class="source-list-layout__results">
+    <div class="list-page-results-header margin-bottom-1">
+      <h2 class="list-page-results-title margin-y-0">Results</h2>
+      <p class="list-page-results text-base-dark" aria-live="polite"><span id="component-count">
+        <strong>{{ data.harvest_sources | length }}</strong>
+        {{ 'source' if data.harvest_sources | length == 1 else 'sources' }} found</span></p>
+    </div>
 
-<div class="usa-table-container margin-top-0" tabindex="0">
+    <div class="usa-table-container margin-top-0" tabindex="0">
     <table class="usa-table usa-table--striped usa-table--borderless usa-table--stacked-header list-table width-full">
         <caption class="usa-sr-only">Harvest sources</caption>
         <thead>
             <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Organization</th>
-                <th scope="col">Source type</th>
+                <th scope="col">Source / schema type</th>
                 <th scope="col">Frequency</th>
-                <th scope="col">Description</th>
             </tr>
         </thead>
         <tbody>
             {% for source in data.harvest_sources %}
-            <tr data-meta="{{ source.name }} {{ source.description or '' }}" {% if source.is_archived %}class="archived-row"{% endif %}>
+            <tr data-meta="{{ source.name }} {{ source.description or '' }}"
+                data-organization-type="{{ source.org.organization_type or '' if source.org else '' }}"
+                data-source-type="{{ source.source_type }}"
+                data-schema-type="{{ source.schema_type }}"
+                data-frequency="{{ source.frequency }}"
+                {% if source.is_archived %}class="archived-row"{% endif %}>
                 <th scope="row" data-label="Name">
-                    <a href="{{ url_for('main.view_harvest_source', source_id=source.id) }}">{{ source.name }}</a>
+                    <span class="source-list-name">
+                      <a href="{{ url_for('main.view_harvest_source', source_id=source.id) }}">{{ source.name }}</a>
+                      {% if source.description and source.description | trim %}
+                      <button type="button" class="source-list-description-trigger"
+                              aria-label="Description for {{ source.name }}"
+                              aria-describedby="source-description-{{ source.id }}">
+                        <i class="fa-solid fa-circle-info source-list-description-indicator" aria-hidden="true"></i>
+                      </button>
+                      <span id="source-description-{{ source.id }}" class="source-list-description-tooltip" role="tooltip">{{ source.description }}</span>
+                      {% endif %}
+                    </span>
                     {% if source.is_archived %}
                     <span class="usa-tag usa-tag--big margin-left-1">Archived</span>
                     {% endif %}
                 </th>
                 <td data-label="Organization">{{ source.org.name if source.org else "N/A" }}</td>
-                <td data-label="Source type">{{ source.source_type | else_na }}</td>
+                <td data-label="Source / schema type">
+                    <span><span class="usa-sr-only">Source type: </span>{{ source.source_type | else_na }}</span><br>
+                    <span><span class="usa-sr-only">Schema type: </span>{{ data.schema_type_labels.get(source.schema_type, source.schema_type) | else_na }}</span>
+                </td>
                 <td data-label="Frequency">{{ source.frequency | else_na }}</td>
-                <td data-label="Description">{{ source.description | else_na }}</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
+    </div>
+    <p id="source-list-empty" class="display-none" role="status">No harvest sources match these filters.</p>
+  </div>
+
+  <details id="source-list-filters" class="source-list-filters" open>
+    <summary class="source-list-filters__toggle">
+      <i class="fa-solid fa-filter" aria-hidden="true"></i>
+      <span class="source-list-filters__toggle-show">Show filters</span>
+      <span class="source-list-filters__toggle-hide">Hide filters</span>
+    </summary>
+    <aside class="source-list-filters__content" aria-labelledby="source-list-filters-title">
+    <div class="source-list-filters__heading">
+      <h2 id="source-list-filters-title">Filter Results</h2>
+      <button id="source-list-clear-filters" class="usa-button usa-button--unstyled" type="button" disabled>Clear all</button>
+    </div>
+    {% for field, title in [('organization_type', 'Organization type'), ('source_type', 'Source type'), ('schema_type', 'Schema type'), ('frequency', 'Frequency')] %}
+    <fieldset class="source-list-filters__group" data-filter-group="{{ field }}">
+      <legend>{{ title }}</legend>
+      {% for option in data.facets[field] %}
+      <div class="source-list-filters__option">
+        <label>
+          <input type="checkbox" value="{{ option.value }}">
+          <span>{{ option.label }}</span>
+        </label>
+        <span class="source-list-filters__count">{{ option.count }}</span>
+      </div>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+    </aside>
+  </details>
 </div>
 
 {% endblock %}
