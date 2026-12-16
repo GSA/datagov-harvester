@@ -1,7 +1,6 @@
 import csv
 import io
 import json
-from datetime import datetime
 
 import pytest
 from bs4 import BeautifulSoup
@@ -113,20 +112,19 @@ class TestViewHarvestJob:
             "Parse error: Invalid JSON structure",
         ]
 
-        # Create errors in batches to avoid potential database issues
-        batch_size = 500
-        for batch_start in range(0, num_errors, batch_size):
-            batch_end = min(batch_start + batch_size, num_errors)
-
-            for i in range(batch_start, batch_end):
-                error_data = {
+        stored = interface.add_harvest_record_errors(
+            [
+                {
                     "harvest_job_id": harvest_job.id,
                     "harvest_record_id": harvest_record.id,
                     "type": "ValidationException",
+                    "severity": "error",
                     "message": f"{error_messages[i % 5]} (Error #{i+1})",
-                    "date_created": datetime.now(),
                 }
-                interface.add_harvest_record_error(error_data)
+                for i in range(num_errors)
+            ]
+        )
+        assert len(stored) == num_errors
 
         # Test the CSV download endpoint
         resp = client.get(f"/api/v1/harvest_job/{harvest_job.id}/errors/record")
