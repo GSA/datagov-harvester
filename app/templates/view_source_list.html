@@ -72,12 +72,14 @@
                     <span class="source-list-name">
                       <a href="{{ url_for('main.view_harvest_source', source_id=source.id) }}">{{ source.name }}</a>
                       {% if source.description and source.description | trim %}
-                      <button type="button" class="source-list-description-trigger"
-                              aria-label="Description for {{ source.name }}"
-                              aria-describedby="source-description-{{ source.id }}">
-                        <i class="fa-solid fa-circle-info source-list-description-indicator" aria-hidden="true"></i>
-                      </button>
-                      <span id="source-description-{{ source.id }}" class="source-list-description-tooltip" role="tooltip">{{ source.description }}</span>
+                      <span class="source-list-description">
+                        <button type="button" class="source-list-description-trigger"
+                                aria-label="Description for {{ source.name }}"
+                                aria-describedby="source-description-{{ source.id }}">
+                          <i class="fa-solid fa-circle-info source-list-description-indicator" aria-hidden="true"></i>
+                        </button>
+                        <span id="source-description-{{ source.id }}" class="source-list-description-tooltip" role="tooltip">{{ source.description }}</span>
+                      </span>
                       {% endif %}
                     </span>
                     {% if source.is_archived %}
