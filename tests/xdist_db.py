@@ -1,5 +1,6 @@
 import logging
 import os
+import warnings
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
@@ -92,21 +93,26 @@ def drop_worker_search_index() -> None:
     if _worker_index is None or not os.getenv("OPENSEARCH_HOST"):
         return
 
+    from opensearchpy.exceptions import ConnectionError as OpenSearchConnectionError
+
     from search.client import OpenSearchClient
 
-    # Best effort, and quiet: unit runs have OPENSEARCH_HOST set but no
-    # OpenSearch, and the client logs a traceback per failed retry.
+    # Raw client: OpenSearchClient() would create the index just to delete it.
+    client = OpenSearchClient._create_test_opensearch_client(
+        OpenSearchClient._extract_hostname(os.environ["OPENSEARCH_HOST"])
+    )
+    # Unit runs have OPENSEARCH_HOST set but no OpenSearch, and the client
+    # logs a traceback per failed retry.
     opensearch_logger = logging.getLogger("opensearch")
     level = opensearch_logger.level
     opensearch_logger.setLevel(logging.CRITICAL)
     try:
-        client = OpenSearchClient.from_environment().client
-        try:
-            client.indices.delete(index=_worker_index, ignore_unavailable=True)
-        finally:
-            client.close()
-    except Exception:
+        client.indices.delete(index=_worker_index, ignore_unavailable=True)
+    except OpenSearchConnectionError:
         pass
+    except Exception as e:
+        warnings.warn(f"Could not drop OpenSearch index {_worker_index}: {e!r}")
     finally:
         opensearch_logger.setLevel(level)
+        client.close()
     _worker_index = None
