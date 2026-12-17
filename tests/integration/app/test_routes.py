@@ -1412,10 +1412,10 @@ class TestOrganizationCodeRepoFields:
         assert "https://github.com/GSA" in response_text
 
 
-def test_harvest_source_list_displays_description(
+def test_harvest_source_list_shows_description_on_hover(
     client, interface, organization_data, source_data_dcatus
 ):
-    """Test that harvest source list shows description column."""
+    """The description is in a tooltip, while the table stays compact."""
     interface.add_organization(organization_data)
     source_data_dcatus["description"] = "Test harvest source description"
     interface.add_harvest_source(source_data_dcatus)
@@ -1423,14 +1423,22 @@ def test_harvest_source_list_displays_description(
     response = client.get("/harvest_source_list/")
     assert response.status_code == 200
     response_text = response.data.decode()
-    assert "Description" in response_text
+    assert '<th scope="col">Description</th>' not in response_text
+    assert 'data-label="Description"' not in response_text
+    assert 'role="tooltip"' in response_text
+    assert 'aria-describedby="source-description-' in response_text
+    assert 'class="source-list-description-trigger"' in response_text
+    assert (
+        'class="fa-solid fa-circle-info source-list-description-indicator"'
+        in response_text
+    )
     assert "Test harvest source description" in response_text
 
 
-def test_harvest_source_list_hides_url_column(
+def test_harvest_source_list_hides_url_and_description_columns(
     client, interface, organization_data, source_data_dcatus
 ):
-    """Test that URL column is replaced by description in list view."""
+    """The list keeps only the compact source columns."""
     interface.add_organization(organization_data)
     interface.add_harvest_source(source_data_dcatus)
 
@@ -1438,7 +1446,16 @@ def test_harvest_source_list_hides_url_column(
     assert response.status_code == 200
     response_text = response.data.decode()
     assert '<th scope="col">URL</th>' not in response_text
-    assert '<th scope="col">Description</th>' in response_text
+    assert '<th scope="col">Description</th>' not in response_text
+    assert '<th scope="col">Source / schema type</th>' in response_text
+    assert '<td data-label="Source / schema type">' in response_text
+    assert 'data-label="Source type"' not in response_text
+    assert 'data-label="Schema type"' not in response_text
+    assert "DCAT-US 1.1 (federal)" in response_text
+    assert 'role="tooltip"' not in response_text
+    assert 'aria-describedby="source-description-' not in response_text
+    assert 'class="source-list-description-trigger"' not in response_text
+    assert "source-list-description-indicator" not in response_text
 
 
 def test_harvest_source_detail_displays_description(
@@ -1485,6 +1502,34 @@ def test_harvest_source_list_search_includes_description(
     response_text = response.data.decode()
     assert "Environmental monitoring data" in response_text
     assert "data-meta=" in response_text
+
+
+def test_harvest_source_list_filters_by_organization_type(
+    client,
+    interface,
+    organization_data,
+    source_data_dcatus,
+    source_data_dcatus_2,
+):
+    interface.add_organization(organization_data)
+    interface.add_harvest_source(source_data_dcatus)
+
+    city_org = {
+        **organization_data,
+        "id": str(uuid.uuid4()),
+        "name": "City organization",
+        "slug": "city-organization",
+        "organization_type": "City Government",
+    }
+    interface.add_organization(city_org)
+    source_data_dcatus_2["organization_id"] = city_org["id"]
+    interface.add_harvest_source(source_data_dcatus_2)
+
+    response = client.get("/harvest_source_list/")
+    assert response.status_code == 200
+    response_text = response.data.decode()
+    assert 'data-organization-type="Federal Government"' in response_text
+    assert 'data-organization-type="City Government"' in response_text
 
 
 class TestOrganizationEditAPIValidation:
