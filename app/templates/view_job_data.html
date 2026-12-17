@@ -11,19 +11,19 @@
 } %}
 {% block content %}
 <div class="wrapper job-data">
-    {% if data.source_archived %}
-    <h1>Harvest Job from Archived Source</h1>
+    {% if data.job_archived %}
+    <h1>Archived Harvest Job</h1>
     <div class="usa-alert usa-alert--info" role="alert">
         <div class="usa-alert__body">
-            <h2 class="usa-alert__heading">This job belongs to an archived source</h2>
+            <h2 class="usa-alert__heading">This job has been archived</h2>
             <p class="usa-alert__text">
-                This harvest job belongs to a source that has been archived. Record and error details
-                have been removed to free database space. Job summary counts are preserved for audit purposes.
+                This job's harvest source was archived, and the record and error details of this job
+                are no longer available. Job summary counts are preserved for audit purposes.
             </p>
             {% if data.harvest_job and data.harvest_job.source %}
             <p class="usa-alert__text">
                 <a href="{{ url_for('main.view_harvest_source', source_id=data.harvest_job.harvest_source_id) }}">
-                    View archived source: {{ data.harvest_job.source.name }}
+                    View harvest source: {{ data.harvest_job.source.name }}
                 </a>
             </p>
             {% endif %}

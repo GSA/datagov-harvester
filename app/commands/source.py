@@ -28,11 +28,12 @@ def cli_list_harvest_source():
 @source.cli.command("delete")
 @click.argument("id")
 def cli_remove_harvest_source(id):
-    """Archive a harvest source by ID (soft delete)."""
+    """Queue an archive job for a harvest source by ID. The job permanently
+    removes its harvest records when the load manager starts it."""
     user_email = "cli-user"
-    message, status = db.archive_harvest_source(id, user_email)
+    _, message, status = db.queue_harvest_source_archive(id, user_email)
     print(message)
-    if status != 200:
+    if status != 202:
         raise SystemExit(1)
 
 

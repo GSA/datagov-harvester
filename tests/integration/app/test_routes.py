@@ -493,16 +493,11 @@ class TestAuditLogging:
 
 class TestHarvestSourceDeleteRedirects:
     @pytest.mark.parametrize(
-        ("status", "expected_location"),
-        [
-            (200, "/harvest_source_list/"),
-            (404, "/harvest_source_list/"),
-            (409, "/harvest_source/{source_id}"),
-            (500, "/harvest_source_list/"),
-        ],
+        "status",
+        [202, 404, 409, 500],
     )
-    def test_redirects_by_delete_status(
-        self, app, client, source_data_dcatus, status, expected_location
+    def test_delete_redirects_to_source_page(
+        self, app, client, source_data_dcatus, status
     ):
         app.config.update({"WTF_CSRF_ENABLED": False})
         source_id = source_data_dcatus["id"]
@@ -510,7 +505,7 @@ class TestHarvestSourceDeleteRedirects:
             sess["user"] = "tester@gsa.gov"
 
         with patch(
-            "app.deps.db.archive_harvest_source",
+            "app.deps.load_manager.trigger_archive_job",
             return_value=("archive result", status),
         ):
             response = client.post(
@@ -519,7 +514,7 @@ class TestHarvestSourceDeleteRedirects:
             )
 
         assert response.status_code == 302
-        assert response.location == expected_location.format(source_id=source_id)
+        assert response.location == f"/harvest_source/{source_id}"
 
 
 class TestJSONResponses:
@@ -1475,6 +1470,23 @@ def test_harvest_source_detail_displays_description(
     assert response.status_code == 200
     response_text = response.data.decode()
     assert "Detailed source description" in response_text
+
+
+def test_archived_source_page_states_records_removed(
+    client, interface, organization_data, source_data_dcatus
+):
+    interface.add_organization(organization_data)
+    source = interface.add_harvest_source(source_data_dcatus)
+    _, status = interface.archive_harvest_source(source.id, "test@example.com")
+    assert status == 200
+
+    response = client.get(f"/harvest_source/{source.id}")
+
+    assert response.status_code == 200
+    assert (
+        "Harvest records and record errors have been permanently removed"
+        in response.data.decode()
+    )
 
 
 def test_harvest_source_list_search_includes_description(

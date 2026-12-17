@@ -449,6 +449,29 @@ class LoadManager:
         return message
 
     @closes_session
+    def trigger_archive_job(self, source_id, user_email):
+        """Queue an archive job for a source and start it as a task.
+
+        Returns a ``(message, status)`` tuple; ``status`` is 202 once the job
+        is started, otherwise the HTTP status explaining why it wasn't.
+        """
+        job, message, status = interface.queue_harvest_source_archive(
+            source_id, user_email
+        )
+        if job is None:
+            return message, status
+
+        job_id = job.id
+        message, category = self.start_job(job_id, "archive")
+        if category != "success":
+            return message, 500
+        return (
+            f"Archive job {job_id} started. The harvest source will be "
+            "archived when the job finishes.",
+            202,
+        )
+
+    @closes_session
     def trigger_manual_job(self, source_id, job_type="harvest"):
         """manual trigger harvest job, takes a source_id
 
