@@ -103,3 +103,14 @@ def test_other_error_pages_get_no_cors_origin():
     assert "Access-Control" not in location_in(
         "nginx-common.conf", "location = /403.html {"
     )
+
+
+def test_maintenance_page_answers_posts_with_503_not_405():
+    config = (PROXY / "nginx-maintenance.conf").read_text()
+
+    assert config.index("recursive_error_pages on;") < config.index(
+        "error_page 503 @maintenance;"
+    )
+    assert "error_page 405 =503 $uri;" in location_in(
+        "nginx-maintenance.conf", "location @maintenance {"
+    )
