@@ -175,6 +175,8 @@ HTML page. Blocked POSTs (including `POST /api/v1/validate` and
 A blocked `POST /api/v1/validate` or `POST /api/v1/validate/document` also
 carries `Access-Control-Allow-Origin: *`, so a browser on another origin can
 read the 429 (GSA/datagov-inventory#119). Blocks on other paths do not.
+The proxy's own error pages for those two paths (502, 504, and the 500 page)
+carry it too, so a browser can tell that the validator is down.
 
 #### Pagination edge cases now handled correctly
 
