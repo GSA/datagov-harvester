@@ -172,6 +172,10 @@ A request blocked by the WAF now gets a 429 with
 HTML page. Blocked POSTs (including `POST /api/v1/validate` and
 `POST /api/v1/validate/document`) used to get an HTML 405.
 
+A blocked `POST /api/v1/validate` or `POST /api/v1/validate/document` also
+carries `Access-Control-Allow-Origin: *`, so a browser on another origin can
+read the 429 (GSA/datagov-inventory#119). Blocks on other paths do not.
+
 #### Pagination edge cases now handled correctly
 
 **Issue:** GSA/data.gov#6392  
