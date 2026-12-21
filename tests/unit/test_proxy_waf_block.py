@@ -63,6 +63,8 @@ def test_json_block_page_keeps_hsts():
         'add_header Strict-Transport-Security "max-age=31536000; '
         'includeSubDomains; preload" always;' in block_page_location("malicious.json")
     )
+
+
 def test_access_log_has_fields_logstack_needs_for_429s():
     config = (PROXY / "nginx.conf").read_text()
 
