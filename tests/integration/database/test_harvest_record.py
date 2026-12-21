@@ -237,6 +237,59 @@ def test_get_latest_harvest_records(
     assert not any(x != y for x, y in zip(latest_records, expected_records))
 
 
+def test_iter_latest_harvest_records_ends_transaction(
+    interface,
+    organization_data,
+    source_data_dcatus,
+    source_data_dcatus_2,
+    job_data_dcatus,
+    job_data_dcatus_2,
+    latest_records,
+):
+    interface.add_organization(organization_data)
+    interface.add_harvest_source(source_data_dcatus)
+    interface.add_harvest_source(source_data_dcatus_2)
+    interface.add_harvest_job(job_data_dcatus)
+    interface.add_harvest_job(job_data_dcatus_2)
+    for record in latest_records:
+        interface.add_harvest_record(record)
+
+    records = list(
+        interface.iter_latest_harvest_records_by_source(
+            source_data_dcatus["id"], batch_size=2
+        )
+    )
+
+    assert len(records) == 4
+    assert not interface.db().in_transaction()
+
+
+def test_iter_latest_harvest_records_ends_transaction_on_early_close(
+    interface,
+    organization_data,
+    source_data_dcatus,
+    source_data_dcatus_2,
+    job_data_dcatus,
+    job_data_dcatus_2,
+    latest_records,
+):
+    interface.add_organization(organization_data)
+    interface.add_harvest_source(source_data_dcatus)
+    interface.add_harvest_source(source_data_dcatus_2)
+    interface.add_harvest_job(job_data_dcatus)
+    interface.add_harvest_job(job_data_dcatus_2)
+    for record in latest_records:
+        interface.add_harvest_record(record)
+
+    rows = interface.iter_latest_harvest_records_by_source(
+        source_data_dcatus["id"], batch_size=2
+    )
+    next(rows)
+    rows.close()
+
+    assert not interface.db().in_transaction()
+
+
 def test_delete_outdated_records(
     interface,
     organization_data,
