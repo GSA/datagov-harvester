@@ -55,17 +55,17 @@ def block_page_location(name):
 def test_validate_api_block_gets_the_validators_cors_origin():
     maps = (PROXY / "nginx-maps.conf").read_text()
 
-    assert "map $request_uri $waf_block_cors_origin {" in maps
+    assert "map $request_uri $validate_cors_origin {" in maps
     assert '"~^/api(/v1)?/validate(/document)?(\\?|$)"   "*";' in maps
     assert (
-        "add_header Access-Control-Allow-Origin $waf_block_cors_origin always;"
+        "add_header Access-Control-Allow-Origin $validate_cors_origin always;"
         in block_page_location("malicious.json")
     )
 
 
 def test_other_blocks_get_no_cors_origin():
     maps = (PROXY / "nginx-maps.conf").read_text()
-    cors_map = maps[maps.index("$waf_block_cors_origin {") :]
+    cors_map = maps[maps.index("$validate_cors_origin {") :]
 
     assert 'default                                     "";' in cors_map
     assert "Access-Control" not in block_page_location("malicious.html")
@@ -75,4 +75,31 @@ def test_json_block_page_keeps_hsts():
     assert (
         'add_header Strict-Transport-Security "max-age=31536000; '
         'includeSubDomains; preload" always;' in block_page_location("malicious.json")
+    )
+
+
+def location_in(filename, header):
+    config = (PROXY / filename).read_text()
+    start = config.index(header)
+    return config[start : config.index("}", start)]
+
+
+def test_proxy_error_pages_get_the_validators_cors_origin():
+    for location in (
+        location_in("nginx-common.conf", "location = /500.html {"),
+        location_in("nginx-maintenance.conf", "location @maintenance {"),
+    ):
+        assert (
+            "add_header Access-Control-Allow-Origin $validate_cors_origin always;"
+            in location
+        )
+        assert (
+            'add_header Strict-Transport-Security "max-age=31536000; '
+            'includeSubDomains; preload" always;' in location
+        )
+
+
+def test_other_error_pages_get_no_cors_origin():
+    assert "Access-Control" not in location_in(
+        "nginx-common.conf", "location = /403.html {"
     )
