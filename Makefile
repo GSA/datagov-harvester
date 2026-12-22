@@ -87,6 +87,10 @@ up: ## Sets up local flask and harvest runner docker environments. harvest runne
 up-test-db: ## Starts only the db host-side pytest uses (enough for unit + script tests)
 	docker compose -p harvest-app up db -d --wait
 
+up-integration: ## Starts only the services host-side integration tests use (no app image build)
+	docker compose up -d --wait nginx-harvest-source opensearch transformer
+	docker compose -p harvest-app up db -d --wait
+
 up-unified: ## For testing when you want a shared db between flask and harvester
 	docker compose up -d
 
