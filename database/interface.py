@@ -1989,8 +1989,16 @@ class HarvesterDBInterface:
             ],
             include_slug=True,
         ).yield_per(batch_size)
-        for row in query:
-            yield dict(row._mapping)
+        # Closing the server-side cursor doesn't end the transaction, which
+        # otherwise stays idle for the whole external download.
+        try:
+            for row in query:
+                yield dict(row._mapping)
+        except Exception:
+            self.db.rollback()
+            raise
+        finally:
+            self.db.commit()
 
     def get_geo_from_string(self, location_name, literal=False):
         """get a geometry from the locations table using the location name
