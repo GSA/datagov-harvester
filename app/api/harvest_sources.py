@@ -17,6 +17,7 @@ from flask import (
 from app import deps
 from app.deps import (
     JSON_NOT_FOUND,
+    _job_action_result,
     _log_mutation,
     create_harvest_source,
     logger,
@@ -118,9 +119,24 @@ def trigger_harvest_source(source_id, job_type):
         return JSON_NOT_FOUND()
     source = deps.db.get_harvest_source(source_id)
     if source and source.is_archived:
+        _log_mutation(
+            "trigger",
+            "harvest_source",
+            source_id,
+            job_type=job_type,
+            result="error",
+            reason="archived_source",
+        )
         flash("Cannot perform harvest actions on an archived source", "error")
         return redirect(url_for("main.view_harvest_source", source_id=source_id))
     message, category = deps.load_manager.trigger_manual_job(source_id, job_type)
+    _log_mutation(
+        "trigger",
+        "harvest_source",
+        source_id,
+        job_type=job_type,
+        result=_job_action_result(category),
+    )
     flash(message, category)
     return redirect(url_for("main.view_harvest_source", source_id=source_id))
 
