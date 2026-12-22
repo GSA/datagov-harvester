@@ -30,7 +30,11 @@ ORGANIZATION_SLUG_TAKEN_MESSAGE = "Slug must be unique."
 # organization.slug is a String(100) column
 ORGANIZATION_SLUG_MAX_LENGTH = 100
 
+# Job types the harvester runs (see harvester/harvest.py); the API rejects others
+JOB_TYPE_VALUES = ["harvest", "force_harvest", "clear", "validate"]
+
 __all__ = [
+    "JOB_TYPE_VALUES",
     "SLUG_REGEX",
     "SLUG_OPENAPI_PATTERN",
     "SLUG_ERROR_MESSAGE",
