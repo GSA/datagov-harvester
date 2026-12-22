@@ -34,10 +34,10 @@ def view_harvest_job(job_id=None):
 
     job = deps.db.get_harvest_job(job_id)
 
-    if job and job.source and job.source.is_archived:
+    if job and job.is_archived:
         data = {
             "harvest_job": job,
-            "source_archived": True,
+            "job_archived": True,
         }
         return render_template("view_job_data.html", data=data)
 
