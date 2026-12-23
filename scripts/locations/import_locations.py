@@ -17,7 +17,7 @@ EXPECTED_FIELDS = {
 }
 
 
-def load(csv_path, apply, expected_database):
+def load(csv_path, apply, expected_database, expected_count=63730):
     import psycopg
 
     url = os.environ.get("LOCATIONS_DATABASE_URL")
@@ -82,7 +82,7 @@ def load(csv_path, apply, expected_database):
 
             print("Total staged:", count, flush=True)
 
-            if count != 63730:
+            if count != expected_count:
                 raise ValueError("Unexpected record count")
 
             cur.execute("""
@@ -178,6 +178,7 @@ if __name__ == "__main__":
     parser.add_argument("csv_file", type=Path)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--expected-database", default=None)
+    parser.add_argument("--expected-count", type=int, default=63730)
     args = parser.parse_args()
 
     if args.apply and not args.expected_database:
@@ -187,4 +188,5 @@ if __name__ == "__main__":
         args.csv_file,
         args.apply,
         args.expected_database,
+        args.expected_count,
     )

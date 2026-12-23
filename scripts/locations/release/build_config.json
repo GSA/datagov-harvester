@@ -1,0 +1,31 @@
+{
+  "version": "5111-candidate-2026",
+  "expected_total": 63730,
+  "sources": [
+    {
+      "name": "states",
+      "file": "states_2026.csv.gz",
+      "count": 51
+    },
+    {
+      "name": "counties",
+      "file": "counties_2026.csv.gz",
+      "count": 3074
+    },
+    {
+      "name": "countries",
+      "file": "countries_naturalearth.csv.gz",
+      "count": 229
+    },
+    {
+      "name": "postalcodes",
+      "file": "postalcodes_zcta_2025.csv.gz",
+      "count": 59566
+    },
+    {
+      "name": "legacy",
+      "file": "legacy_locations.csv.gz",
+      "count": 810
+    }
+  ]
+}

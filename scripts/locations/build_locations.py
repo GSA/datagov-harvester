@@ -8,16 +8,17 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from shapely import wkb
+
 FIELDS = ["name", "type", "display_name", "the_geom", "type_order", "id"]
 LOOKUP_FIELDS = ["id", "name", "display_name", "type", "type_order"]
 
+CONFIG_PATH = Path(__file__).parent / "release" / "build_config.json"
+CONFIG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
 SOURCES = [
-    ("states", "states_2026.csv.gz", 51),
-    ("counties", "counties_2026.csv.gz", 3074),
-    ("countries", "countries_naturalearth.csv.gz", 229),
-    ("postalcodes", "postalcodes_zcta_2025.csv.gz", 59566),
-    ("legacy", "legacy_locations.csv.gz", 810),
+    (source["name"], source["file"], source["count"]) for source in CONFIG["sources"]
 ]
+EXPECTED_TOTAL = CONFIG["expected_total"]
 
 csv.field_size_limit(2147483647)
 
@@ -86,6 +87,13 @@ def build(source_dir, output_dir):
                     ids.add(record_id)
                     counts[source_name] += 1
 
+                    # Store a bounding box for geographic lookups.
+                    # The original polygon remains in the source CSV.
+                    geometry = wkb.loads(bytes.fromhex(row["the_geom"]))
+                    if geometry.is_empty or not geometry.is_valid:
+                        raise ValueError(f"Invalid source geometry: {row['id']}")
+                    row = dict(row)
+                    row["the_geom"] = wkb.dumps(geometry.envelope, hex=True, srid=4326)
                     final_writer.writerow(row)
                     lookup_writer.writerow(
                         {field: row[field] for field in LOOKUP_FIELDS}
@@ -108,11 +116,12 @@ def build(source_dir, output_dir):
             print(f"Loaded {source_name}: {counts[source_name]}", flush=True)
 
     total = sum(counts.values())
-    if total != 63730:
+    if total != EXPECTED_TOTAL:
         raise ValueError(f"Unexpected final count: {total}")
 
     manifest = {
         "status": "candidate - pending geographic review",
+        "release_version": CONFIG["version"],
         "total_records": total,
         "counts_by_source": dict(counts),
         "outputs": {
