@@ -8,6 +8,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from shapely import wkb
+
 FIELDS = ["name", "type", "display_name", "the_geom", "type_order", "id"]
 LOOKUP_FIELDS = ["id", "name", "display_name", "type", "type_order"]
 
@@ -85,6 +87,13 @@ def build(source_dir, output_dir):
                     ids.add(record_id)
                     counts[source_name] += 1
 
+                    # Store a bounding box for geographic lookups.
+                    # The original polygon remains in the source CSV.
+                    geometry = wkb.loads(bytes.fromhex(row["the_geom"]))
+                    if geometry.is_empty or not geometry.is_valid:
+                        raise ValueError(f"Invalid source geometry: {row['id']}")
+                    row = dict(row)
+                    row["the_geom"] = wkb.dumps(geometry.envelope, hex=True, srid=4326)
                     final_writer.writerow(row)
                     lookup_writer.writerow(
                         {field: row[field] for field in LOOKUP_FIELDS}

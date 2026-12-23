@@ -157,3 +157,27 @@ new upstream geographic sources.
 Before a development import, coordinate with #devsecops, verify the
 actual schema and dependent services, and agree on backup and
 rollback procedures.
+
+## Bounding-box geometry for location lookups
+
+The Harvester and Catalog use location geometries as bounding boxes.
+
+During the final dataset build, each original geographic polygon is
+converted to its rectangular envelope using Shapely. This conversion
+happens before database import, not during lookup or request processing.
+
+The original detailed geometries remain in the documented source CSV
+files so the dataset can be rebuilt.
+
+### Local verification
+
+- 63,730 records successfully generated and imported into local PostGIS.
+- All generated geometries are valid bounding boxes.
+- Arizona contains five boundary coordinates.
+- Arizona GeoJSON is 157 characters after import.
+- All imported records use SRID 4326.
+
+Final dataset SHA-256:
+10b58c78e9031d245058dead2ec0bdc37b568a5799122fc354fe4661d8ef01bf
+
+The revised bounding-box dataset has not yet been imported into GSA dev.
