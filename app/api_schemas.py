@@ -200,8 +200,10 @@ class BaseQueryInfo(Schema):
             "description": (
                 "Advanced filtering using facet syntax. "
                 "Format: 'field operator value' where operator is one of: "
-                "eq (equal), ne (not equal), gt (greater than), lt (less than), "
-                "like_op (SQL LIKE pattern matching). "
+                "eq, ne, gt, ge, lt, le, like_op, notlike_op, ilike_op, "
+                "notilike_op, startswith_op, endswith_op, contains_op. "
+                "Whole-document fields (source_raw, source_transform, "
+                "dcatus_catalog) can't be filtered on. "
                 "Example: 'status eq complete' or 'date_created gt 2024-01-01'"
             )
         }
