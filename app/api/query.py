@@ -1,5 +1,9 @@
+import os
+
 from flask import jsonify, request
 from markupsafe import escape
+from psycopg.errors import QueryCanceled
+from sqlalchemy.exc import OperationalError
 
 from app import deps
 from app.api_schemas import (
@@ -23,10 +27,12 @@ from app.deps import (
     get_requested_severity,
     logger,
 )
-from database.interface import InvalidOrderByException
+from database.interface import InvalidFacetException, InvalidOrderByException
 from harvester.utils.general_utils import convert_to_int, is_it_true
 
 from . import api
+
+API_STATEMENT_TIMEOUT_MS = int(os.getenv("API_STATEMENT_TIMEOUT_MS", "30000"))
 
 SHARED_QUERY_PARAMS = [
     "facets",
@@ -133,6 +139,7 @@ def _json_builder_query_impl(**kwargs):
     envelope_flag = request.args.get("envelope", type=is_it_true)
 
     try:
+        deps.db.set_local_statement_timeout(API_STATEMENT_TIMEOUT_MS)
         if count_flag:
             total = deps.db.pget_db_query(
                 model=model,
@@ -214,6 +221,26 @@ def _json_builder_query_impl(**kwargs):
     except InvalidOrderByException as e:
         logger.info(f"Invalid order_by in json_builder_query :: {repr(e)}")
         return jsonify({"error": "Invalid order_by parameter"}), 422
+    except InvalidFacetException as e:
+        logger.info(f"Invalid facets in json_builder_query :: {repr(e)}")
+        return jsonify({"error": str(e)}), 422
+    except OperationalError as e:
+        if not isinstance(e.orig, QueryCanceled):
+            logger.info(f"Failed json_builder_query :: {repr(e)} ")
+            return jsonify({"error": "Error with query"}), 400
+        deps.db.db.rollback()
+        logger.warning(f"json_builder_query timed out :: model={model}")
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "Query took too long. Narrow it with harvest_source_id, "
+                        "harvest_job_id, or more specific facets."
+                    )
+                }
+            ),
+            422,
+        )
     except Exception as e:
         logger.info(f"Failed json_builder_query :: {repr(e)} ")
         return jsonify({"error": "Error with query"}), 400

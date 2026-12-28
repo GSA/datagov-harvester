@@ -160,6 +160,26 @@ When using `?envelope=true`, the `links` object provides hypermedia navigation:
 - `links.documentation` - Link to OpenAPI/Swagger UI at `/openapi/docs`
 - `links.changelog` - Link to API changelog at `/api/changelog`
 
+### Changed
+
+#### Facet filters limited to supported operators and columns
+
+**Issue:** GSA/data.gov#6621  
+**Endpoints:** `GET /api/v1/organizations/`, `GET /api/v1/harvest_sources/`,
+`GET /api/v1/harvest_jobs/`, `GET /api/v1/harvest_records/`,
+`GET /api/v1/harvest_job_errors/`, `GET /api/v1/harvest_record_errors/`
+
+- `facets` now accepts only these operators: `eq`, `ne`, `gt`, `ge`, `lt`,
+  `le`, `like_op`, `notlike_op`, `ilike_op`, `notilike_op`, `startswith_op`,
+  `endswith_op`, `contains_op`. Any other operator gets a 422 with
+  `{"error": "Unsupported facet operator: <op>"}`.
+- Facets on whole-document columns (`source_raw`, `source_transform`,
+  `dcatus_catalog`) get a 422 with
+  `{"error": "Filtering on <column> is not supported"}`.
+- A query that runs too long gets a 422 with `{"error": "Query took too
+  long. ..."}`. Add `harvest_source_id`, `harvest_job_id`, or more specific
+  facets.
+
 ### Fixed
 
 #### Rate-limited API requests get a JSON 429

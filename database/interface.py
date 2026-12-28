@@ -21,7 +21,7 @@ from sqlalchemy import (
     text,
     tuple_,
 )
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import aliased, lazyload, load_only
 
@@ -95,6 +95,19 @@ class HarvesterDBInterface:
         "contains_op",
     }
 
+    FACET_OPERATORS = {
+        "eq",
+        "ne",
+        "gt",
+        "ge",
+        "lt",
+        "le",
+    } | TEXT_PATTERN_OPERATORS
+
+    # Whole-document columns: filtering on them can't use an index and has to
+    # read every stored document.
+    FACET_BLOCKED_COLUMNS = {"source_raw", "source_transform", "dcatus_catalog"}
+
     @staticmethod
     def query_filter_builder(model, facets_string):
         """Builds a list of filter expressions from a comma-separated string of facets
@@ -117,8 +130,16 @@ class HarvesterDBInterface:
         facets = []
         for this_facet in facets_string.split(","):
             column_name, op, value = this_facet.split(maxsplit=2)
-            # these could raise attribute errors
+            if op not in HarvesterDBInterface.FACET_OPERATORS:
+                raise InvalidFacetException(f"Unsupported facet operator: {op}")
+            # this could raise an attribute error
             column = getattr(model, column_name)
+            if column_name in HarvesterDBInterface.FACET_BLOCKED_COLUMNS or (
+                isinstance(column.type, JSONB)
+            ):
+                raise InvalidFacetException(
+                    f"Filtering on {column_name} is not supported"
+                )
             operator = getattr(sa_operators, op)
             column_type = column.type
             if (
@@ -2087,6 +2108,12 @@ class HarvesterDBInterface:
             logger.error("Error: %s", e)
             return False
 
+    def set_local_statement_timeout(self, timeout_ms):
+        """Cap every query for the rest of the current transaction. SET LOCAL
+        resets when the transaction ends, so the setting never leaks onto the
+        pooled connection."""
+        self.db.execute(text(f"SET LOCAL statement_timeout = {int(timeout_ms)}"))
+
     #### PAGINATED QUERIES ####
     @count
     @paginate
@@ -2214,6 +2241,10 @@ class HarvesterDBInterface:
 
 class InvalidOrderByException(ValueError):
     """Raised when order_by references an invalid model field."""
+
+
+class InvalidFacetException(ValueError):
+    """Raised when a facet uses an operator or column the API doesn't allow."""
 
 
 def order_by_helper(model, order_by):

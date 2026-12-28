@@ -1,3 +1,7 @@
+import pytest
+from sqlalchemy import text
+
+
 def test_harvest_jobs_collection_default_returns_array(client, interface):
     """Test harvest jobs endpoint returns array by default (backward compatible)."""
     org = interface.add_organization(
@@ -486,3 +490,31 @@ def test_order_by_organizations_defaults_to_name(client, interface):
     data = response.get_json()
 
     assert data["meta"]["order_by"] == "name"
+
+
+@pytest.mark.parametrize(
+    "facets,expected",
+    [
+        ("source_raw like_op %x%", "Filtering on source_raw is not supported"),
+        ("identifier regexp_match_op x", "Unsupported facet operator"),
+    ],
+)
+def test_harvest_records_rejects_unsupported_facets(client, facets, expected):
+    response = client.get("/api/v1/harvest_records/", query_string={"facets": facets})
+
+    assert response.status_code == 422
+    assert expected in response.get_json()["error"]
+
+
+def test_api_query_that_runs_too_long_returns_422(client, interface, monkeypatch):
+    monkeypatch.setattr("app.api.query.API_STATEMENT_TIMEOUT_MS", 50)
+
+    def slow_query(**kwargs):
+        interface.db.execute(text("SELECT pg_sleep(1)"))
+
+    monkeypatch.setattr(interface, "pget_db_query", slow_query)
+
+    response = client.get("/api/v1/harvest_jobs/")
+
+    assert response.status_code == 422
+    assert "Query took too long" in response.get_json()["error"]
