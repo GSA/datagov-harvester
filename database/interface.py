@@ -104,8 +104,6 @@ class HarvesterDBInterface:
         "le",
     } | TEXT_PATTERN_OPERATORS
 
-    # Whole-document columns: filtering on them can't use an index and has to
-    # read every stored document.
     FACET_BLOCKED_COLUMNS = {"source_raw", "source_transform", "dcatus_catalog"}
 
     @staticmethod
@@ -2107,9 +2105,7 @@ class HarvesterDBInterface:
             return False
 
     def set_local_statement_timeout(self, timeout_ms):
-        """Cap every query for the rest of the current transaction. SET LOCAL
-        resets when the transaction ends, so the setting never leaks onto the
-        pooled connection."""
+        """SET LOCAL ends with the transaction, so it can't leak onto pooled connections."""
         self.db.execute(text(f"SET LOCAL statement_timeout = {int(timeout_ms)}"))
 
     #### PAGINATED QUERIES ####

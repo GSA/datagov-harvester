@@ -233,8 +233,7 @@ def _json_builder_query_impl(**kwargs):
     except InvalidOrderByException as e:
         logger.info(f"Invalid order_by in json_builder_query :: {repr(e)}")
         return jsonify({"error": "Invalid order_by parameter"}), 422
-    # Fixed messages from our own constants: the exception carries the
-    # caller's input, which shouldn't be echoed back.
+    # Fixed messages: the exception holds caller input we don't echo back.
     except UnsupportedFacetOperatorException as e:
         logger.info(f"Invalid facets in json_builder_query :: {repr(e)}")
         return jsonify({"error": FACET_OPERATOR_ERROR}), 422
