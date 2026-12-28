@@ -172,10 +172,10 @@ When using `?envelope=true`, the `links` object provides hypermedia navigation:
 - `facets` now accepts only these operators: `eq`, `ne`, `gt`, `ge`, `lt`,
   `le`, `like_op`, `notlike_op`, `ilike_op`, `notilike_op`, `startswith_op`,
   `endswith_op`, `contains_op`. Any other operator gets a 422 with
-  `{"error": "Unsupported facet operator: <op>"}`.
+  `{"error": "Unsupported facet operator. Allowed operators: ..."}`.
 - Facets on whole-document columns (`source_raw`, `source_transform`,
   `dcatus_catalog`) get a 422 with
-  `{"error": "Filtering on <column> is not supported"}`.
+  `{"error": "Filtering on whole-document fields is not supported: ..."}`.
 - A query that runs too long gets a 422 with `{"error": "Query took too
   long. ..."}`. Add `harvest_source_id`, `harvest_job_id`, or more specific
   facets.

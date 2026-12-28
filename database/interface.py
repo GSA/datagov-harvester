@@ -131,15 +131,13 @@ class HarvesterDBInterface:
         for this_facet in facets_string.split(","):
             column_name, op, value = this_facet.split(maxsplit=2)
             if op not in HarvesterDBInterface.FACET_OPERATORS:
-                raise InvalidFacetException(f"Unsupported facet operator: {op}")
+                raise UnsupportedFacetOperatorException(op)
             # this could raise an attribute error
             column = getattr(model, column_name)
             if column_name in HarvesterDBInterface.FACET_BLOCKED_COLUMNS or (
                 isinstance(column.type, JSONB)
             ):
-                raise InvalidFacetException(
-                    f"Filtering on {column_name} is not supported"
-                )
+                raise UnsupportedFacetColumnException(column_name)
             operator = getattr(sa_operators, op)
             column_type = column.type
             if (
@@ -2245,6 +2243,14 @@ class InvalidOrderByException(ValueError):
 
 class InvalidFacetException(ValueError):
     """Raised when a facet uses an operator or column the API doesn't allow."""
+
+
+class UnsupportedFacetOperatorException(InvalidFacetException):
+    pass
+
+
+class UnsupportedFacetColumnException(InvalidFacetException):
+    pass
 
 
 def order_by_helper(model, order_by):

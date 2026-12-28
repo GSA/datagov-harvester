@@ -12,7 +12,11 @@ from bs4 import BeautifulSoup
 from jsonschema import Draft202012Validator, FormatChecker
 from requests.exceptions import ConnectionError
 
-from database.interface import HarvesterDBInterface, InvalidFacetException
+from database.interface import (
+    HarvesterDBInterface,
+    UnsupportedFacetColumnException,
+    UnsupportedFacetOperatorException,
+)
 from database.models import HarvestJob, HarvestRecord, HarvestSource
 from dcatus_validation import messages
 from dcatus_validation.catalog import (
@@ -1173,7 +1177,7 @@ class TestGeneralUtils:
 
     @pytest.mark.parametrize("op", ["regexp_match_op", "op", "in_op", "is_"])
     def test_facet_builder_rejects_unlisted_operator(self, op):
-        with pytest.raises(InvalidFacetException):
+        with pytest.raises(UnsupportedFacetOperatorException):
             HarvesterDBInterface.query_filter_builder(HarvestSource, f"url {op} x")
 
     @pytest.mark.parametrize(
@@ -1185,7 +1189,7 @@ class TestGeneralUtils:
         ],
     )
     def test_facet_builder_rejects_document_columns(self, model, column):
-        with pytest.raises(InvalidFacetException):
+        with pytest.raises(UnsupportedFacetColumnException):
             HarvesterDBInterface.query_filter_builder(model, f"{column} like_op %x%")
 
     @pytest.mark.parametrize(

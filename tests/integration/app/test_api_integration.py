@@ -495,15 +495,17 @@ def test_order_by_organizations_defaults_to_name(client, interface):
 @pytest.mark.parametrize(
     "facets,expected",
     [
-        ("source_raw like_op %x%", "Filtering on source_raw is not supported"),
-        ("identifier regexp_match_op x", "Unsupported facet operator"),
+        ("source_raw like_op %x%", "Filtering on whole-document fields"),
+        ("identifier regexp_match_op <b>x</b>", "Unsupported facet operator"),
     ],
 )
 def test_harvest_records_rejects_unsupported_facets(client, facets, expected):
     response = client.get("/api/v1/harvest_records/", query_string={"facets": facets})
 
     assert response.status_code == 422
-    assert expected in response.get_json()["error"]
+    error = response.get_json()["error"]
+    assert expected in error
+    assert "<b>" not in error
 
 
 def test_api_query_that_runs_too_long_returns_422(client, interface, monkeypatch):
