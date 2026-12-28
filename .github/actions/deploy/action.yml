@@ -126,7 +126,8 @@ runs:
       with:
         command: >-
           cf push datagov-harvest-validator --strategy rolling --no-wait
-          --manifest manifest.yml --command ./validator-start.sh
+          --manifest manifest.yml
+          -c "./validator-start.sh"
           --vars-file vars.${{ inputs.cf_space }}.yml
           --var asset_version=${{ env.asset_version }}
         cf_org: ${{ inputs.cf_org }}
