@@ -29,6 +29,23 @@ from search.formats import (
         ({"mediaType": "application/vnd.google-earth.kml+xml"}, "KML"),
         ({"format": "Shapefile Zip File"}, "Shapefile"),
         ({"mediaType": "application/x-custom"}, "Other"),
+        ({"mediaType": "application/vnd.geo+json", "format": "GeoJSON"}, "GeoJSON"),
+        ({"mediaType": "application/ld+json", "format": "JSON"}, "JSON"),
+        (
+            {
+                "mediaType": "application/x-gzip",
+                "downloadURL": "https://e.gov/a.csv.gz",
+            },
+            "ZIP",
+        ),
+        ({"mediaType": "application/x-custom", "format": "Custom"}, "Other"),
+        (
+            {
+                "mediaType": "application/x-custom",
+                "downloadURL": "https://e.gov/index.php",
+            },
+            "Other",
+        ),
         ({}, UNKNOWN),
     ],
 )
