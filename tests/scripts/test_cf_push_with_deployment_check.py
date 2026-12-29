@@ -3,9 +3,7 @@ import subprocess
 from pathlib import Path
 
 SCRIPT = (
-    Path(__file__).resolve().parents[2]
-    / "bin"
-    / "cf_push_with_deployment_check.sh"
+    Path(__file__).resolve().parents[2] / "bin" / "cf_push_with_deployment_check.sh"
 )
 
 FAKE_CF = """#!/bin/bash
