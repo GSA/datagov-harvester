@@ -101,7 +101,7 @@ def _clean(value: Any) -> str:
     return value.strip().lower()
 
 
-def _classify_token(token: str) -> str | None:
+def _recognized_bucket(token: str) -> str | None:
     if not token or token in _UNINFORMATIVE_TOKENS:
         return None
     bucket = _TOKEN_BUCKETS.get(token)
@@ -110,25 +110,28 @@ def _classify_token(token: str) -> str | None:
     for needle, substring_bucket in _SUBSTRING_BUCKETS:
         if needle in token:
             return substring_bucket
-    return OTHER
+    return None
 
 
 def _url_extension(distribution: dict) -> str:
     url = _clean(distribution.get("downloadURL")) or _clean(
         distribution.get("accessURL")
     )
-    return PurePosixPath(urlparse(url).path).suffix.lstrip(".")
+    extension = PurePosixPath(urlparse(url).path).suffix.lstrip(".")
+    return extension if extension in _TOKEN_BUCKETS else ""
 
 
 def classify_distribution(distribution: dict) -> str:
-    for token in (
+    declared = (
         _clean(distribution.get("mediaType")),
         _clean(distribution.get("format")),
-        _url_extension(distribution),
-    ):
-        bucket = _classify_token(token)
+    )
+    for token in (*declared, _url_extension(distribution)):
+        bucket = _recognized_bucket(token)
         if bucket is not None:
             return bucket
+    if any(token and token not in _UNINFORMATIVE_TOKENS for token in declared):
+        return OTHER
     return UNKNOWN
 
 
