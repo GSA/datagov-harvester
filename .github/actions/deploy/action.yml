@@ -125,9 +125,8 @@ runs:
       uses: cloud-gov/cg-cli-tools@main
       with:
         command: >-
+          bin/cf_push_with_deployment_check.sh datagov-harvest-validator
           cf push datagov-harvest-validator --strategy rolling --no-wait
-          --manifest manifest.yml
-          -c "./validator-start.sh"
           --vars-file vars.${{ inputs.cf_space }}.yml
           --var asset_version=${{ env.asset_version }}
         cf_org: ${{ inputs.cf_org }}
