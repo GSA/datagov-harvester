@@ -160,6 +160,26 @@ When using `?envelope=true`, the `links` object provides hypermedia navigation:
 - `links.documentation` - Link to OpenAPI/Swagger UI at `/openapi/docs`
 - `links.changelog` - Link to API changelog at `/api/changelog`
 
+### Changed
+
+#### Facet filters limited to supported operators and columns
+
+**Issue:** GSA/data.gov#6621  
+**Endpoints:** `GET /api/v1/organizations/`, `GET /api/v1/harvest_sources/`,
+`GET /api/v1/harvest_jobs/`, `GET /api/v1/harvest_records/`,
+`GET /api/v1/harvest_job_errors/`, `GET /api/v1/harvest_record_errors/`
+
+- `facets` now accepts only these operators: `eq`, `ne`, `gt`, `ge`, `lt`,
+  `le`, `like_op`, `notlike_op`, `ilike_op`, `notilike_op`, `startswith_op`,
+  `endswith_op`, `contains_op`. Any other operator gets a 422 with
+  `{"error": "Unsupported facet operator. Allowed operators: ..."}`.
+- Facets on whole-document columns (`source_raw`, `source_transform`,
+  `dcatus_catalog`) get a 422 with
+  `{"error": "Filtering on whole-document fields is not supported: ..."}`.
+- A query that runs too long gets a 422 with `{"error": "Query took too
+  long. ..."}`. Add `harvest_source_id`, `harvest_job_id`, or more specific
+  facets.
+
 ### Fixed
 
 #### Rate-limited API requests get a JSON 429
@@ -171,6 +191,12 @@ A request blocked by the WAF now gets a 429 with
 `{"error": "Unusual activity detected from your network. ..."}` instead of an
 HTML page. Blocked POSTs (including `POST /api/v1/validate` and
 `POST /api/v1/validate/document`) used to get an HTML 405.
+
+A blocked `POST /api/v1/validate` or `POST /api/v1/validate/document` also
+carries `Access-Control-Allow-Origin: *`, so a browser on another origin can
+read the 429 (GSA/datagov-inventory#119). Blocks on other paths do not.
+The proxy's own error pages for those two paths (502, 504, and the 500 page)
+carry it too, so a browser can tell that the validator is down.
 
 #### Pagination edge cases now handled correctly
 
