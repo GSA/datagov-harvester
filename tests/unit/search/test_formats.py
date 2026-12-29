@@ -39,6 +39,10 @@ from search.formats import (
             "ZIP",
         ),
         ({"mediaType": "application/x-custom", "format": "Custom"}, "Other"),
+        ({"downloadURL": "https://e.gov/download.aspx?id=3"}, UNKNOWN),
+        ({"downloadURL": "https://e.gov/index.php"}, UNKNOWN),
+        ({"downloadURL": "https://e.gov/datasets/v1.0"}, UNKNOWN),
+        ({"downloadURL": "https://e.gov/file.csvx"}, UNKNOWN),
         (
             {
                 "mediaType": "application/x-custom",

@@ -118,7 +118,7 @@ def _url_extension(distribution: dict) -> str:
         distribution.get("accessURL")
     )
     extension = PurePosixPath(urlparse(url).path).suffix.lstrip(".")
-    return extension
+    return extension if extension in _TOKEN_BUCKETS else ""
 
 
 def classify_distribution(distribution: dict) -> str:
