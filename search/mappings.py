@@ -68,6 +68,8 @@ MAPPINGS = {
         },
         "has_spatial": {"type": "boolean"},
         "has_download": {"type": "boolean"},
+        "distribution_formats": {"type": "keyword"},
+        "downloadable_formats": {"type": "keyword"},
         "popularity": {"type": "integer"},
         "organization": {
             "type": "nested",

@@ -296,6 +296,55 @@ def test_dataset_to_document_has_download_false_for_blank_download_url(
     assert document["has_download"] is False
 
 
+def test_has_download_false_when_only_download_is_web_page(sample_dataset):
+    sample_dataset.dcat["distribution"] = [
+        {"mediaType": "text/html", "downloadURL": "https://example.gov/page"}
+    ]
+
+    document = DatasetDocument(sample_dataset).dataset_to_document()
+
+    assert document["has_download"] is False
+
+
+@pytest.mark.parametrize(
+    "media_type", ["application/octet-stream", "placeholder/value"]
+)
+def test_has_download_true_for_unknown_download_types(sample_dataset, media_type):
+    sample_dataset.dcat["distribution"] = [
+        {"mediaType": media_type, "downloadURL": "https://example.gov/file"}
+    ]
+
+    document = DatasetDocument(sample_dataset).dataset_to_document()
+
+    assert document["has_download"] is True
+    assert document["downloadable_formats"] == ["Unknown"]
+
+
+def test_distribution_formats_include_non_downloadable(sample_dataset):
+    sample_dataset.dcat["distribution"] = [
+        {"mediaType": "text/csv", "downloadURL": "https://example.gov/a.csv"},
+        {"mediaType": "application/json", "accessURL": "https://example.gov/api"},
+    ]
+
+    document = DatasetDocument(sample_dataset).dataset_to_document()
+
+    assert document["distribution_formats"] == ["CSV", "JSON"]
+    assert document["downloadable_formats"] == ["CSV"]
+
+
+def test_format_fields_ignore_keywords_and_description(sample_dataset):
+    sample_dataset.dcat["keyword"] = ["csv"]
+    sample_dataset.dcat["description"] = "Available as CSV"
+    sample_dataset.dcat["distribution"] = [
+        {"mediaType": "text/html", "downloadURL": "https://example.gov/page"}
+    ]
+
+    document = DatasetDocument(sample_dataset).dataset_to_document()
+
+    assert document["distribution_formats"] == []
+    assert document["downloadable_formats"] == []
+
+
 def test_dataset_to_document_omits_transformed_url_without_payload(sample_dataset):
     sample_dataset.harvest_record = SimpleNamespace(source_transform=None)
 
