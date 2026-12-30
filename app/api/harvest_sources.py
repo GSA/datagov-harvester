@@ -84,7 +84,7 @@ def edit_harvest_source_api(source_id: str):
 def archive_harvest_source_endpoint(source_id):
     try:
         user_email = g.get("request_actor", "unknown")
-        message, status = deps.db.archive_harvest_source(source_id, user_email)
+        message, status = deps.load_manager.trigger_archive_job(source_id, user_email)
         _log_mutation("archive", "harvest_source", source_id, status=status)
         return make_response(jsonify({"message": message}), status)
     except Exception as e:

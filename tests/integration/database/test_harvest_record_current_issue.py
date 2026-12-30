@@ -239,7 +239,7 @@ def test_clear_current_record_issues(
     assert interface.get_current_record_issues_by_source(source_id, count=True) == 0
 
 
-def test_current_record_issues_cascade_on_source_delete(
+def test_current_record_issues_removed_on_source_archive(
     interface,
     organization_data,
     source_data_dcatus,
@@ -248,7 +248,7 @@ def test_current_record_issues_cascade_on_source_delete(
 ):
     interface.add_organization(organization_data)
     interface.add_harvest_source(source_data_dcatus)
-    interface.add_harvest_job(job_data_dcatus)
+    interface.add_harvest_job({**job_data_dcatus, "status": "complete"})
     record = interface.add_harvest_record(record_data_dcatus[2])
     source_id = source_data_dcatus["id"]
 
@@ -262,13 +262,14 @@ def test_current_record_issues_cascade_on_source_delete(
         }
     )
 
-    interface.archive_harvest_source(source_id, "test@example.com")
+    _, status = interface.archive_harvest_source(source_id, "test@example.com")
 
+    assert status == 200
     assert (
         interface.db.query(HarvestRecordCurrentIssue)
         .filter_by(harvest_source_id=source_id)
         .count()
-        == 1
+        == 0
     )
 
 

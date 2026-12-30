@@ -57,6 +57,10 @@ class ClearJobException(HarvestCriticalException):
     pass
 
 
+class ArchiveJobException(HarvestCriticalException):
+    pass
+
+
 def log_non_critical_error(
     msg, job_id, record_id, error_type, is_error=True, emit_log=True, severity="error"
 ):

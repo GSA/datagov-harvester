@@ -36,9 +36,13 @@
             {% set status_class = _status_tag.get(job.status, '') %}
             <tr>
                 <td class="job-table-id" data-sort-value="{{ job.id }}">
+                    {% if job.is_archived %}
+                    <span class="text-base" title="Archived job: record details are no longer available">{{ job.id[:6] }}</span>
+                    {% else %}
                     <a href="{{ url_for('main.view_harvest_job', job_id=job.id) }}">
                         {{ job.id[:6] }}
                     </a>
+                    {% endif %}
                 </td>
                 {% if show_source %}
                 <td class="job-table-source" data-sort-value="{{ job.source.name }}">

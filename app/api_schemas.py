@@ -86,6 +86,7 @@ class JobInfo(Schema):
     records_ignored = Integer()
     records_validated = Integer()
     records_warned = Integer()
+    is_archived = Boolean()
 
 
 class JobCreate(Schema):

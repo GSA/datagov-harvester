@@ -55,6 +55,7 @@ from dcatus_validation.validate import record_validator
 # ruff: noqa: E402
 from harvester import CATALOG_BASE_URL, SMTP_CONFIG, HarvesterDBInterface, db_interface
 from harvester.exceptions import (
+    ArchiveJobException,
     ClearJobException,
     CompareException,
     DuplicateIdentifierException,
@@ -1104,6 +1105,20 @@ class HarvestSource:
         self.db_interface.update_harvest_job(
             self.job_id, {"status": status, "date_finished": get_datetime()}
         )
+
+    def archive(self) -> None:
+        """Purge the source's record data and mark it archived."""
+        try:
+            source = self.db_interface.get_harvest_source(self.id)
+            message, status = self.db_interface.archive_harvest_source(
+                self.id, source.archived_by, archive_job_id=self.job_id
+            )
+        except Exception as e:
+            message, status = f"{self.name} failed to archive :: {repr(e)}", 500
+        if status != 200:
+            ArchiveJobException(message, self.job_id)
+            return
+        self.finish_job_with_status("complete")
 
     def report(self) -> None:
         """Assemble and record report for harvest job"""
@@ -2191,6 +2206,9 @@ def harvest_job_starter(job_id, job_type="harvest"):
     if job_type in ["harvest", "force_harvest", "clear"]:
         harvest_source.run_full_harvest()
 
+    if job_type == "archive":
+        harvest_source.archive()
+
     if job_type == "validate":
         try:
             harvest_source.acquire_minimum_external_data()
@@ -2205,7 +2223,8 @@ def harvest_job_starter(job_id, job_type="harvest"):
             harvest_source.remove_downloaded_catalog()
 
     # generate harvest job report
-    harvest_source.report()
+    if job_type != "archive":
+        harvest_source.report()
 
     logger.info(f"Harvest job completed for JobId: {job_id}")
 
