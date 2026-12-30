@@ -16,5 +16,9 @@ else
     echo "Skipping migrations (SKIP_DB_MIGRATIONS=${SKIP_DB_MIGRATIONS:-unset}, CF_INSTANCE_INDEX=${CF_INSTANCE_INDEX:-unset})"
 fi
 
+# Requests mostly wait on the database, so threads let one slow query tie up
+# a thread instead of a whole worker.
+GUNICORN_THREADS="${GUNICORN_THREADS:-4}"
+
 echo "Starting gunicorn"
-exec newrelic-admin run-program gunicorn "wsgi:application" --config "$DIR/gunicorn.conf.py" -b "0.0.0.0:$PORT" --chdir $DIR --timeout 120 --worker-class gthread --workers 3 --forwarded-allow-ips='*'
+exec newrelic-admin run-program gunicorn "wsgi:application" --config "$DIR/gunicorn.conf.py" -b "0.0.0.0:$PORT" --chdir $DIR --timeout 120 --worker-class gthread --workers 3 --threads "$GUNICORN_THREADS" --forwarded-allow-ips='*'
