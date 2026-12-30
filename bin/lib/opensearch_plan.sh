@@ -3,7 +3,7 @@
 # Shared OpenSearch service configuration for normal deploys and replacements.
 
 # shellcheck disable=SC2034  # Read by scripts that source this library.
-OPENSEARCH_ENGINE_VERSION=OpenSearch_2.11
+OPENSEARCH_ENGINE_VERSION=OpenSearch_2.19
 
 opensearch_plan_for_space() {
   case "$1" in
