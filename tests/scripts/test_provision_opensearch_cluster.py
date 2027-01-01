@@ -84,7 +84,7 @@ def test_provisions_the_space_default_plan(tmp_path):
     assert result.returncode == 0, result.stderr
     assert (
         f"create-service --wait aws-elasticsearch es-medium {NEXT} "
-        '-c {"ElasticsearchVersion":"OpenSearch_2.11"}'
+        '-c {"ElasticsearchVersion":"OpenSearch_2.19"}'
     ) in calls
 
 
