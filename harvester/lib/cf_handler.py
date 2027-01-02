@@ -104,7 +104,10 @@ class CFHandler:
         def _id_from_task(task):
             name = task["name"]
             try:
-                return re.match(r"harvest-job-(.*)-\w+", name)[1]
+                # Anchored on the job's UUID: a job type can contain a hyphen
+                return re.match(
+                    r"harvest-job-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-", name
+                )[1]
             except TypeError:  # no match
                 return None
 
